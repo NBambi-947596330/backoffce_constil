@@ -1,3 +1,4 @@
+// credits.ts
 import { sanitize, json, safeError } from "./security.ts";
 
 export async function handleCredits(

@@ -1,3 +1,4 @@
+// profile.ts
 import { json, safeError } from "./security.ts";
 
 export async function handleProfile(

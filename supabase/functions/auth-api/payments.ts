@@ -1,3 +1,4 @@
+// payments.ts
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { sanitize, isValidUUID, json, safeError } from "./security.ts";
 

@@ -1,3 +1,4 @@
+// auth.ts
 import { sanitize, isValidEmail, isValidUUID, json, safeError, checkRateLimit } from "./security.ts";
 
 export async function handleAuth(

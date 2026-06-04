@@ -1,3 +1,4 @@
+// security.ts
 // === SECURITY HELPERS ===
 
 export function sanitize(input: unknown, maxLength = 500): string {

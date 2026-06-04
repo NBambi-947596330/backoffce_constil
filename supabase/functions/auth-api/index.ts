@@ -1,7 +1,9 @@
+// index.ts
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { corsHeaders, json, safeError, checkRateLimit, cleanupRateLimits } from "./security.ts";
 import { handleAuth } from "./auth.ts";
+import { handleAdminRequests } from "./admin.ts";
 import { handlePayments } from "./payments.ts";
 import { handleCredits } from "./credits.ts";
 import { handleEmail } from "./email.ts";
@@ -51,6 +53,7 @@ Deno.serve(async (req) => {
     // === ROTAS AUTENTICADAS ===
     const authHeader = req.headers.get("Authorization");
     if (!authHeader?.startsWith("Bearer ")) {
+      console.warn("[USER-API] Missing or invalid Authorization header");
       return safeError("Unauthorized", 401);
     }
 
@@ -78,7 +81,8 @@ Deno.serve(async (req) => {
       (await handleProfile(req, path, serviceClient, userId)) ??
       (await handleCredits(req, path, serviceClient, userId)) ??
       (await handlePayments(req, path, serviceClient, userId, userEmail)) ??
-      (await handleEmail(req, path, serviceClient, userId));
+      (await handleEmail(req, path, serviceClient, userId))??
+      (await handleAdminRequests(req, path, serviceClient, userId, userEmail || '')); //👈
 
     if (response) return response;
 
