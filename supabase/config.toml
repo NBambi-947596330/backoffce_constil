@@ -1,3 +1,20 @@
-# Edge Functions Config
-[functions.auth-api]
+# Overrides por função (verify_jwt, import maps) são geridos no deploy.
+# O bloco [functions.auth-api] foi removido: a cópia local não é publicada.
+
+# Mantém as flags observadas no remoto do snapshot de 24/12/2026.
+# Sem estas entradas, um `functions deploy` podia repor verify_jwt=true e
+# quebrar webhooks/rotas que não enviam JWT.
+[functions.promote-to-admin]
+verify_jwt = false
+
+[functions.reveal-service-key]
+verify_jwt = true
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.nylas-webhook]
+verify_jwt = false
+
+[functions.mock-stripe]
 verify_jwt = false

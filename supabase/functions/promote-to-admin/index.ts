@@ -1,77 +1,27 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
+// Endpoint DESATIVADO em 2026-12-25.
+// A implementação anterior permitia que qualquer sessão autenticada
+// promovesse o próprio utilizador a admin (auto-escalada de privilégios).
+// Mantemos a rota a responder 410 para não transformar chamadas antigas em 404
+// enquanto os catálogos/administração são limpos. A promoção de papéis deve ser
+// feita por um admin através de uma ferramenta autenticada e auditada.
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
-Deno.serve(async (req) => {
+Deno.serve((req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
-  try {
-    // Use service role to bypass RLS
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
-
-    // Verify the caller is authenticated
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const anonClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
-    const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: claimsError } = await anonClient.auth.getClaims(token);
-    if (claimsError || !claimsData?.claims) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const userId = claimsData.claims.sub;
-
-    // Update existing role to admin
-    const { data: existing } = await supabase
-      .from("user_roles")
-      .select("id")
-      .eq("user_id", userId)
-      .single();
-
-    if (existing) {
-      const { error } = await supabase
-        .from("user_roles")
-        .update({ role: "admin" })
-        .eq("user_id", userId);
-      if (error) throw error;
-    } else {
-      const { error } = await supabase
-        .from("user_roles")
-        .insert({ user_id: userId, role: "admin" });
-      if (error) throw error;
-    }
-
-    return new Response(
-      JSON.stringify({ success: true, message: "User promoted to admin" }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 500,
+  return new Response(
+    JSON.stringify({
+      error: "Endpoint disabled for security reasons: self-promotion is not allowed.",
+    }),
+    {
+      status: 410,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
+    },
+  );
 });

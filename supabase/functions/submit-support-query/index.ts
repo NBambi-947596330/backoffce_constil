@@ -87,51 +87,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    // --- SEND EMAIL NOTIFICATION ---
-    try {
-      const SENDGRID_API_KEY = Deno.env.get("SENDGRID_API_KEY");
-      
-      if (SENDGRID_API_KEY) {
-        const supportEmail = "support@constil.com";
-        const emailBody = `
-          <div style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 10px; overflow: hidden;">
-            <div style="background-color: #1A1E50; color: #fff; padding: 20px; text-align: center;">
-              <h2 style="margin: 0;">New Support Request</h2>
-            </div>
-            <div style="padding: 24px; line-height: 1.6;">
-              <p><strong>From:</strong> ${firstName} ${lastName}</p>
-              <p><strong>Email:</strong> ${email}</p>
-              <p><strong>Company:</strong> ${companyName || 'Not specified'}</p>
-              <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
-              <p><strong>Message:</strong></p>
-              <p style="white-space: pre-wrap; background: #f9f9f9; padding: 15px; border-radius: 5px;">${message}</p>
-            </div>
-            <div style="background-color: #f4f4f4; color: #999; padding: 15px; text-align: center; font-size: 12px;">
-              This request was submitted via the Constil Portal Client Support form.
-            </div>
-          </div>
-        `;
-
-        await fetch("https://api.sendgrid.com/v3/mail/send", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${SENDGRID_API_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            personalizations: [{ to: [{ email: supportEmail }] }],
-            from: { email: "support@constil.com", name: "Constil Portal Support" },
-            reply_to: { email: email, name: `${firstName} ${lastName}` },
-            subject: `Support Query: ${firstName} ${lastName} (${companyName || 'N/A'})`,
-            content: [{ type: "text/html", value: emailBody }],
-          }),
-        });
-      }
-    } catch (emailErr) {
-      // We log but don't fail the request if email sending fails, as database insert was successful
-      console.error("Email sending failed:", emailErr);
-    }
-
     return new Response(
       JSON.stringify({ success: true, message: "Support query submitted successfully" }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -1,0 +1,1273 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Mapa interativo da arquitetura do backoffice CONSTIL: funções, fluxos, dependências e decisões de descarte.">
+<title>CONSTIL · Backoffice — Arquitetura, funções e decisões</title>
+<style>:root {
+  --ink: #142430;
+  --muted: #62727d;
+  --paper: #f3f0e8;
+  --card: #fffdf8;
+  --line: #d9d3c6;
+  --navy: #102638;
+  --navy-2: #17384f;
+  --orange: #d95d2f;
+  --teal: #0d7b70;
+  --blue: #2e5ea7;
+  --amber: #a96b0e;
+  --purple: #6d50be;
+  --red: #bc352b;
+  --green: #176d57;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 480px at 92% -12%, rgba(217, 93, 47, 0.10), transparent 60%),
+    radial-gradient(1000px 520px at -10% 18%, rgba(13, 123, 112, 0.08), transparent 55%),
+    var(--paper);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.55;
+}
+body.drawer-open { overflow: hidden; }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #e4a183; outline-offset: 2px; }
+a { color: var(--blue); }
+code { font-family: var(--mono); font-size: 0.88em; background: rgba(16, 38, 56, 0.07); padding: 2px 6px; border-radius: 5px; word-break: break-word; }
+::selection { background: #f0c3a9; }
+
+/* top bar */
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  background: linear-gradient(115deg, #0d2132, #12354b 70%, #123b43);
+  color: #f7f2e8;
+  box-shadow: 0 8px 24px rgba(8, 22, 34, 0.22);
+}
+.topbar-inner { max-width: 1600px; margin: 0 auto; padding: 0 26px; min-height: 68px; display: flex; align-items: center; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 11px; flex-shrink: 0; text-decoration: none; color: inherit; }
+.brand-mark { width: 37px; height: 37px; border-radius: 11px; background: var(--orange); display: grid; place-items: center; font: 700 21px var(--serif); color: #102638; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
+.brand b { display: block; letter-spacing: 0.19em; font-size: 14px; }
+.brand small { display: block; color: #b7cbd6; font-size: 10.5px; letter-spacing: 0.045em; margin-top: 1px; }
+.tabs { display: flex; align-self: stretch; align-items: stretch; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { border: 0; background: transparent; color: #bcd0dc; cursor: pointer; padding: 0 15px; letter-spacing: .02em; font-size: 13.5px; white-space: nowrap; border-bottom: 3px solid transparent; transition: color .16s, background .16s, border-color .16s; }
+.tab:hover { color: white; background: rgba(255,255,255,.055); }
+.tab.active { color: white; border-bottom-color: var(--orange); background: rgba(255,255,255,.08); }
+.top-meta { color: #b9ccd8; text-align: right; font-size: 11px; line-height: 1.45; flex-shrink: 0; font-family: var(--mono); }
+.top-meta b { color: #f3e9d5; font-weight: 600; }
+
+.shell { max-width: 1580px; margin: 0 auto; padding: 38px 28px 90px; }
+.view { display: none; }
+.view.active { display: block; animation: rise .25s ease; }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.eyebrow { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .14em; color: var(--orange); text-transform: uppercase; margin: 0 0 8px; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; color: var(--navy); line-height: 1.14; margin: 0; }
+h1 { font-size: clamp(34px, 4vw, 57px); letter-spacing: -0.025em; }
+h2 { font-size: clamp(25px, 2.3vw, 34px); letter-spacing: -0.012em; }
+h3 { font-size: 22px; }
+.lede { max-width: 840px; color: #40515d; font-size: 16.5px; line-height: 1.68; margin: 15px 0 0; }
+.view-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 26px; margin-bottom: 27px; }
+.view-head .right { text-align: right; color: var(--muted); font-size: 12.5px; max-width: 380px; line-height: 1.55; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin: 27px 0 22px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 15px; padding: 16px 17px 14px; min-height: 106px; position: relative; overflow: hidden; box-shadow: 0 2px 0 rgba(16,38,56,.03); }
+.kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--k-color, var(--teal)); }
+.kpi .num { font-family: var(--serif); font-size: 31px; font-weight: 600; color: var(--navy); line-height: 1; letter-spacing: -0.02em; }
+.kpi .num small { font-family: var(--sans); font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+.kpi .lab { font-size: 12.5px; font-weight: 650; color: var(--ink); margin-top: 9px; }
+.kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.38; }
+
+/* general cards/chips */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 17px; box-shadow: 0 2px 0 rgba(16,38,56,.025); }
+.pad { padding: 22px 24px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #cfc8b9; border-radius: 999px; padding: 3px 9px; font-size: 11.5px; line-height: 1.3; color: #33454f; background: rgba(255,255,255,.52); white-space: nowrap; max-width: 100%; }
+button.chip { cursor: pointer; }
+button.chip:hover { border-color: var(--navy); background: white; }
+.chip.mono { font-family: var(--mono); font-size: 10.5px; padding: 3px 8px; }
+.chip.fam-commerce { background: #eaf1fb; border-color: #bfd0e8; color: #284f7f; }
+.chip.fam-docs { background: #eaf6f2; border-color: #afd9cd; color: #0f665b; }
+.chip.fam-comms { background: #f7eede; border-color: #e1c798; color: #80560e; }
+.chip.fam-billing { background: #f1ebfb; border-color: #cfc0e8; color: #5e4599; }
+.chip.fam-crm { background: #fbece5; border-color: #ebc3ae; color: #934426; }
+.chip.fam-admin { background: #e9eef1; border-color: #c0cdd4; color: #3a505d; }
+.pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; padding: 3px 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .035em; white-space: nowrap; }
+.v-desativar { background: #f9e3df; color: #9d2a21; }
+.v-corrigir { background: #f9ead4; color: #8c590e; }
+.v-consolidar { background: #f2ead7; color: #795710; }
+.v-validar { background: #e4edf8; color: #315c93; }
+.v-manter { background: #e1f0e9; color: #16624d; }
+.risk-critical { background: #bc352b; color: #fff; }
+.risk-high { background: #e8c7a4; color: #703d09; }
+.risk-medium { background: #e8e0c4; color: #655311; }
+.risk-low { background: #dce9e4; color: #326050; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.rule { border: 0; border-top: 1px solid var(--line); margin: 24px 0; }
+
+/* map */
+.map-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 11.5px; color: #44545f; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(16,38,56,.18); display: inline-block; flex-shrink: 0; }
+.sw-entrada { background: #dce9f7; border-color: #7da1c5; }
+.sw-funcao { background: #fffdf8; border-color: #aca492; }
+.sw-dados { background: #e9e1fb; border-color: #9c89cc; }
+.sw-externo { background: #ffeedb; border-color: #d4a16f; }
+.line-swatch { display: inline-block; width: 20px; height: 0; border-top: 2px solid #8ba0ae; }
+.line-swatch.dash { border-top-style: dashed; }
+.zoom-controls { display: flex; gap: 5px; align-items: center; }
+.btn { border: 1px solid #c8c0b0; background: var(--card); border-radius: 9px; padding: 7px 11px; font-size: 12px; cursor: pointer; color: #253b49; line-height: 1.2; white-space: nowrap; transition: background .12s, border-color .12s; }
+.btn:hover { background: #fff; border-color: #8d8068; }
+.btn.dark { background: var(--navy); border-color: var(--navy); color: #fff; }
+.btn.dark:hover { background: var(--navy-2); }
+.btn[disabled] { opacity: .4; cursor: default; }
+.zoom-val { font-family: var(--mono); font-size: 10.5px; color: var(--muted); min-width: 38px; text-align: center; }
+.map-frame { position: relative; height: clamp(610px, 76vh, 865px); border-radius: 18px; border: 1px solid #ccc5b6; overflow: hidden; background-color: #ebe7dc; background-image: radial-gradient(rgba(120,111,94,.22) 1px, transparent 1.2px); background-size: 23px 23px; box-shadow: inset 0 0 70px rgba(65,52,31,.07); }
+.map-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
+.map-viewport.dragging { cursor: grabbing; }
+.map-world { position: absolute; left: 0; top: 0; width: 1560px; height: 1080px; transform-origin: 0 0; }
+.map-edges { position: absolute; inset: 0; width: 1560px; height: 1080px; overflow: visible; pointer-events: none; }
+.edge-path { fill: none; stroke: #8296a4; stroke-width: 1.8; stroke-opacity: .55; transition: stroke-opacity .16s, stroke-width .16s; }
+.edge-path.kind-http { stroke: #477494; }
+.edge-path.kind-api { stroke: #167b70; }
+.edge-path.kind-sql { stroke: #755ab1; stroke-dasharray: 2 5; }
+.edge-path.kind-storage { stroke: #9c763a; stroke-dasharray: 1 4; }
+.edge-path.kind-webhook { stroke: #b36826; stroke-dasharray: 6 4; }
+.edge-path.kind-cron { stroke: #8d5f31; stroke-dasharray: 7 4 2 4; }
+.edge-path.kind-internal { stroke: #7e8b91; stroke-dasharray: 3 4; }
+.edge-path.hot { stroke-opacity: 1; stroke-width: 3; filter: drop-shadow(0 1px 1px rgba(0,0,0,.12)); }
+.edge-path.dim { stroke-opacity: .075; }
+.edge-hit { fill: none; stroke: transparent; stroke-width: 15; }
+.edge-label { fill: #243a49; font-family: var(--sans); font-size: 11.5px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #ebe7dc; stroke-width: 5px; stroke-linejoin: round; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.edge-label.hot { opacity: 1; }
+.edge-label.dim { opacity: 0; }
+.map-node { position: absolute; appearance: none; text-align: left; border-radius: 14px; border: 1.5px solid #b3aa97; padding: 11px 13px; background: var(--card); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 4px; box-shadow: 0 3px 0 rgba(25,37,47,.10), 0 5px 14px rgba(25,37,47,.07); transition: transform .12s, box-shadow .12s, opacity .16s, border-color .12s; font-family: var(--sans); line-height: 1.25; }
+.map-node:hover { transform: translateY(-2px); box-shadow: 0 6px 0 rgba(25,37,47,.10), 0 12px 22px rgba(25,37,47,.12); z-index: 6; }
+.map-node .n-label { font-weight: 700; font-size: 14px; letter-spacing: -.005em; color: #122836; }
+.map-node .n-sub { font-family: var(--mono); font-size: 9.8px; color: #5a6871; line-height: 1.35; overflow-wrap: anywhere; }
+.map-node .n-count { position: absolute; top: 7px; right: 8px; font-family: var(--mono); font-weight: 600; font-size: 9.5px; color: #50626c; border: 1px solid rgba(16,38,56,.17); background: rgba(255,255,255,.55); border-radius: 99px; padding: 1px 6px; }
+.map-node .n-risk { position: absolute; bottom: -8px; right: 9px; background: var(--red); color: white; font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 99px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.map-node.group-entrada { background: #e6eef8; border-color: #89a9c6; }
+.map-node.group-dados { background: #eee8fc; border-color: #a590d3; }
+.map-node.group-externo { background: #fff0df; border-color: #d6a571; }
+.map-node.group-funcao { background: #fffdf8; border-color: #aca492; }
+.map-node.group-funcao.fam-commerce { border-top: 4px solid #486f9d; }
+.map-node.group-funcao.fam-docs { border-top: 4px solid #128272; }
+.map-node.group-funcao.fam-comms { border-top: 4px solid #c38a2d; }
+.map-node.group-funcao.fam-billing { border-top: 4px solid #7759b7; }
+.map-node.group-funcao.fam-crm { border-top: 4px solid #c06439; }
+.map-node.group-funcao.fam-admin { border-top: 4px solid #556f7c; }
+.map-node.selected { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(16,38,56,.17), 0 8px 18px rgba(16,38,56,.16); transform: translateY(-2px); z-index: 7; }
+.map-node.dim { opacity: .2; }
+.map-help { position: absolute; left: 16px; bottom: 15px; z-index: 8; background: rgba(255,253,248,.91); border: 1px solid #d0c7b5; border-radius: 9px; padding: 7px 11px; font-size: 11px; color: #3d5160; backdrop-filter: blur(5px); box-shadow: 0 2px 9px rgba(0,0,0,.06); max-width: 360px; pointer-events: none; }
+
+.map-context { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr); gap: 16px; margin-top: 14px; }
+.context-card { min-height: 146px; background: var(--card); border: 1px solid var(--line); border-radius: 15px; padding: 18px 20px; }
+.context-card h3 { font-size: 21px; margin-bottom: 7px; }
+.context-card .context-desc { color: #425460; font-size: 13.5px; line-height: 1.6; max-width: 760px; }
+.context-card .context-members { margin-top: 12px; }
+.context-kicker { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .115em; text-transform: uppercase; color: var(--orange); margin-bottom: 8px; }
+.neighbor-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 7px; }
+.neighbor-list li { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; font-size: 12.5px; color: #354956; }
+.neighbor-list .arrow { color: var(--orange); font-family: var(--mono); font-size: 12px; }
+.neighbor-list .nlabel { font-weight: 600; }
+.neighbor-list .elabel { color: var(--muted); }
+.context-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mini-legend { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 9px 15px; font-size: 12px; color: #40535f; }
+.mini-legend li { display: flex; gap: 7px; align-items: center; }
+.k-ind { display: inline-block; width: 24px; height: 0; border-top: 2px solid #8ba0ae; flex-shrink: 0; margin-top: 1px; }
+.k-ind.api { border-color: #167b70; }
+.k-ind.sql { border-color: #755ab1; border-top-style: dashed; }
+.k-ind.storage { border-color: #9c763a; border-top-style: dotted; }
+.k-ind.webhook { border-color: #b36826; border-top-style: dashed; }
+.k-ind.cron { border-color: #8d5f31; border-top-style: dashed; }
+
+/* functions */
+.fn-tools { background: rgba(255,253,248,.72); border: 1px solid var(--line); border-radius: 16px; padding: 15px 17px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px; backdrop-filter: blur(5px); }
+.fn-tools-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.search-wrap { flex: 1; min-width: 240px; position: relative; }
+.search-wrap input { width: 100%; border: 1px solid #c9c1b1; border-radius: 9px; padding: 10px 13px 10px 35px; background: #fffdf8; color: var(--ink); font-size: 14px; }
+.search-wrap::before { content: "⌕"; position: absolute; left: 12px; top: 5px; font-size: 21px; color: #777464; pointer-events: none; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filter-chip { border: 1px solid #c9c1b2; border-radius: 99px; padding: 5px 11px; background: transparent; color: #46555e; cursor: pointer; font-size: 12px; white-space: nowrap; }
+.filter-chip:hover { background: #fffaf0; border-color: #93846b; }
+.filter-chip.active { background: var(--navy); border-color: var(--navy); color: #fff; }
+.filter-chip .c { opacity: .62; font-family: var(--mono); font-size: 10px; margin-left: 4px; }
+.fn-tools select { border: 1px solid #c9c1b1; border-radius: 8px; padding: 8px 10px; background: #fffdf8; color: var(--ink); font-size: 12.5px; }
+.fn-count { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+.fn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 13px; }
+.fn-card { display: flex; flex-direction: column; gap: 10px; appearance: none; text-align: left; border: 1px solid var(--line); border-top: 4px solid var(--teal); border-radius: 15px; background: var(--card); padding: 16px 17px 13px; cursor: pointer; box-shadow: 0 2px 0 rgba(16,38,56,.03); transition: transform .13s, box-shadow .13s, border-color .13s; color: var(--ink); min-height: 208px; }
+.fn-card:hover { transform: translateY(-2px); box-shadow: 0 7px 20px rgba(17,36,47,.09); border-color: #b6ab97; }
+.fn-card.v-desativar-border { border-top-color: var(--red); }
+.fn-card.v-corrigir-border { border-top-color: var(--orange); }
+.fn-card.v-consolidar-border { border-top-color: #b68d30; }
+.fn-card.v-validar-border { border-top-color: #4f7eb0; }
+.fn-card.v-manter-border { border-top-color: var(--teal); }
+.fn-topline { display: flex; gap: 7px; align-items: center; justify-content: space-between; }
+.fn-name { font-family: var(--mono); font-weight: 700; font-size: 14.5px; letter-spacing: -.025em; line-height: 1.25; color: #102839; overflow-wrap: anywhere; }
+.fn-summary { font-size: 12.8px; line-height: 1.55; color: #40535f; margin: 0; }
+.fn-summary.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.fn-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 13px; margin-top: auto; padding-top: 10px; border-top: 1px dashed var(--line); font-family: var(--mono); font-size: 10.5px; color: #64717a; }
+.fn-foot b { color: #3f535f; font-weight: 600; }
+.fn-empty { grid-column: 1/-1; padding: 44px 20px; text-align: center; color: var(--muted); border: 1px dashed #c3baaa; border-radius: 14px; }
+
+/* drawer */
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(8, 20, 31, .48); backdrop-filter: blur(2px); z-index: 100; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+.drawer { position: fixed; z-index: 110; top: 0; right: 0; bottom: 0; width: min(650px, 100vw); background: #fbf8f1; box-shadow: -22px 0 70px rgba(5,20,30,.25); transform: translateX(102%); transition: transform .24s ease; overflow-y: auto; padding: 28px 32px 65px; border-left: 1px solid #d7cfc0; }
+.drawer.open { transform: none; }
+.drawer-close { position: absolute; top: 18px; right: 20px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #c9c0ae; background: var(--card); cursor: pointer; font-size: 22px; line-height: 1; color: #354955; }
+.drawer-close:hover { background: white; }
+.drawer h2 { font-family: var(--mono); font-size: 24px; font-weight: 700; letter-spacing: -.035em; padding-right: 35px; overflow-wrap: anywhere; }
+.drawer-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0 15px; align-items: center; }
+.drawer .summary { font-size: 15.5px; line-height: 1.65; color: #334956; margin: 0 0 18px; }
+.detail-section { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--line); }
+.detail-section h4 { margin: 0 0 8px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: #7a6e5c; font-weight: 700; }
+.detail-section p { margin: 0; font-size: 13.5px; color: #3c5160; line-height: 1.65; }
+.decision-box { border-left: 4px solid var(--orange); background: #fff5e6; padding: 12px 15px; border-radius: 0 11px 11px 0; font-size: 13.3px; line-height: 1.6; color: #4a3b28; }
+.decision-box.keep { border-left-color: var(--teal); background: #eff8f4; color: #254b41; }
+.decision-box.off { border-left-color: var(--red); background: #fcece8; color: #6d2e26; }
+.decision-box.fix { border-left-color: var(--orange); background: #fff2df; color: #614414; }
+.decision-box.consolidate { border-left-color: #b58a1c; background: #fbf5e4; color: #5c4718; }
+.decision-box.validate { border-left-color: #4d78a5; background: #eef4fb; color: #2d4f72; }
+.list-clean { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.list-clean li { font-size: 13.3px; color: #3b4c58; position: relative; padding-left: 15px; line-height: 1.55; }
+.list-clean li::before { content: ""; position: absolute; left: 2px; top: .58em; width: 4px; height: 4px; border-radius: 50%; background: #baa78a; }
+.fn-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 15px; }
+.fn-stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+.fn-stat .v { font-family: var(--mono); font-weight: 600; font-size: 15px; color: #193444; }
+.fn-stat .l { font-size: 10px; color: var(--muted); letter-spacing: .025em; }
+.drawer details { margin-top: 10px; border: 1px solid #ddd4c3; border-radius: 10px; padding: 10px 12px; background: rgba(255,255,255,.35); }
+.drawer summary { cursor: pointer; font-weight: 600; font-size: 12px; color: #4c5e68; }
+.drawer details .chip-row { margin-top: 10px; }
+.route-list { max-height: 260px; overflow: auto; display: flex; flex-wrap: wrap; gap: 5px; padding-right: 3px; }
+
+/* flows */
+.flows-layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 23px; align-items: start; }
+.flow-list { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 93px; }
+.flow-tab { border: 1px solid transparent; background: transparent; text-align: left; padding: 11px 13px; border-radius: 12px; cursor: pointer; display: flex; align-items: flex-start; gap: 11px; }
+.flow-tab:hover { background: rgba(255,253,248,.56); border-color: #d7cdbc; }
+.flow-tab.active { background: var(--card); border-color: #c7bca8; box-shadow: 0 3px 9px rgba(20,40,55,.06); }
+.flow-tab .fno { font-family: var(--mono); font-size: 10.5px; color: #8b7f6c; padding-top: 3px; flex-shrink: 0; }
+.flow-tab .ftitle { font-weight: 650; font-size: 13.5px; line-height: 1.35; color: #243c4c; }
+.flow-tab .fcount { display: block; font-family: var(--mono); font-size: 9.5px; color: #6e7d85; margin-top: 3px; font-weight: 400; }
+.flow-panel { padding: 25px 28px 22px; }
+.flow-head .flow-title { font-family: var(--serif); font-size: clamp(24px, 2.3vw, 35px); line-height: 1.14; color: var(--navy); letter-spacing: -.015em; margin: 0 0 7px; }
+.flow-head p { margin: 0; color: #435663; font-size: 14.5px; line-height: 1.6; max-width: 800px; }
+.flow-progress-wrap { height: 5px; border-radius: 9px; background: #e4ddcf; margin: 20px 0 18px; overflow: hidden; }
+.flow-progress { height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--teal), #4b9f8f); transition: width .2s; }
+.flow-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.flow-step { display: flex; gap: 14px; padding: 14px 10px 14px 0; border: 0; border-radius: 11px; background: transparent; text-align: left; cursor: pointer; position: relative; width: 100%; color: var(--ink); }
+.flow-step:hover { background: #f9f5ec; }
+.flow-step.active { background: #eef6f1; box-shadow: inset 3px 0 0 var(--teal); padding-left: 12px; }
+.flow-step .step-num { width: 27px; height: 27px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; border: 1px solid #bbb19f; background: #fbf8f1; color: #766b58; font-family: var(--mono); font-size: 10.5px; margin-top: 1px; }
+.flow-step.active .step-num { background: var(--teal); color: #fff; border-color: var(--teal); }
+.flow-step .step-body { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.flow-step .step-title { font-weight: 700; color: #1c3546; font-size: 14px; line-height: 1.4; }
+.flow-step .step-text { margin: 0; color: #455965; font-size: 13.2px; line-height: 1.64; }
+.flow-step:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 44px; bottom: -2px; border-left: 1px dashed #c7bda9; }
+.flow-step.active:not(:last-child)::after { left: 25px; }
+.flow-controls { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); margin-top: 13px; padding-top: 15px; }
+.flow-controls .spacer { flex: 1; }
+.flow-note { border-left: 4px solid var(--amber); background: #fbf3df; padding: 12px 15px; border-radius: 0 11px 11px 0; color: #5a4419; font-size: 13px; line-height: 1.6; margin-top: 15px; }
+
+/* decision */
+.decision-callout { border: 1px solid #d5cbbb; border-left: 5px solid var(--orange); border-radius: 0 15px 15px 0; background: rgba(255,253,248,.7); padding: 15px 20px; font-size: 13.5px; color: #425563; line-height: 1.62; margin-bottom: 20px; max-width: 1080px; }
+.decision-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }
+.decision-group { padding: 19px 21px 20px; border-top: 4px solid var(--teal); }
+.decision-group.v-desativar { border-top-color: var(--red); }
+.decision-group.v-corrigir { border-top-color: var(--orange); }
+.decision-group.v-consolidar { border-top-color: #b28a23; }
+.decision-group.v-validar { border-top-color: #4c7ba8; }
+.decision-group.wide { grid-column: 1 / -1; }
+.decision-group h3 { font-size: 22px; margin-bottom: 4px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.decision-group h3 .dc { font-family: var(--mono); font-size: 12px; color: #786c59; font-weight: 400; }
+.decision-group > p { margin: 0 0 15px; color: #546671; font-size: 12.8px; line-height: 1.55; }
+.decision-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
+.decision-item { border: 1px solid #d8d0c2; border-radius: 11px; background: rgba(255,255,255,.42); text-align: left; padding: 11px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; transition: background .12s, border-color .12s; }
+.decision-item:hover { background: #fffdf8; border-color: #a99a83; }
+.decision-item .di-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.decision-item .di-name { font-family: var(--mono); font-size: 12px; font-weight: 700; color: #1f3949; overflow-wrap: anywhere; }
+.decision-item .di-text { font-size: 12px; color: #586975; line-height: 1.5; }
+.artifact-box { margin-top: 18px; padding: 19px 22px; border-top: 4px solid var(--teal); }
+.artifact-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+.artifact { background: #f4f8f4; border: 1px solid #d6dfd6; border-radius: 11px; padding: 11px 12px; }
+.artifact b { font-family: var(--mono); font-size: 11px; color: #1d4e41; display: block; margin-bottom: 5px; overflow-wrap: anywhere; }
+.artifact p { margin: 0; font-size: 12px; line-height: 1.5; color: #4e645e; }
+.artifact .act { display: block; font-size: 11.5px; color: #8a4e23; margin-top: 6px; line-height: 1.45; }
+.techdebt { margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 25px; padding: 17px 21px; background: #102638; color: #e9efe5; flex-wrap: wrap; border-radius: 15px; }
+.techdebt .tdnum { font-family: var(--serif); font-size: 34px; line-height: 1; color: #ffd4b6; white-space: nowrap; }
+.techdebt .tdtxt { font-size: 12.5px; line-height: 1.55; color: #c2d2db; max-width: 850px; }
+.techdebt a { color: #ffd0ae; }
+
+/* findings */
+.finding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; align-items: start; }
+.finding { padding: 19px 21px 18px; border-left: 5px solid #c8bfaf; }
+.finding.crit { border-left-color: var(--red); }
+.finding.warn { border-left-color: var(--orange); }
+.finding.info { border-left-color: var(--teal); }
+.finding-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.finding h3 { font-size: 21px; line-height: 1.22; }
+.finding p { margin: 7px 0 0; font-size: 13.2px; line-height: 1.65; color: #3c5160; }
+.finding ul { margin: 8px 0 0; padding-left: 19px; color: #3c5160; font-size: 13px; line-height: 1.62; }
+.finding li + li { margin-top: 4px; }
+.sev { display: inline-block; font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: .04em; border-radius: 5px; padding: 3px 7px; white-space: nowrap; }
+.sev.crit { background: var(--red); color: #fff; }
+.sev.warn { background: #f1dcc1; color: #72450c; }
+.sev.info { background: #dff0e9; color: #1c5c4b; }
+.finding .evidence { margin-top: 11px; font-family: var(--mono); font-size: 10.2px; color: #796b56; line-height: 1.5; }
+.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin: 14px 0 6px; }
+.metric { border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.45); padding: 10px 12px; }
+.metric b { display: block; font-family: var(--serif); font-weight: 600; font-size: 25px; line-height: 1.1; color: var(--navy); }
+.metric span { display: block; font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 3px; }
+.two-col { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 16px; align-items: start; margin-top: 15px; }
+.list-card { padding: 20px 22px; }
+.list-card h3 { font-size: 21px; margin-bottom: 8px; }
+.list-card p, .list-card li { color: #405461; font-size: 13px; line-height: 1.65; }
+.list-card ul { padding-left: 18px; margin: 8px 0 0; }
+.list-card li + li { margin-top: 4px; }
+.method { margin-top: 18px; padding: 17px 20px; border-radius: 14px; background: #102638; color: #cdd9de; font-size: 12.2px; line-height: 1.65; }
+.method b { color: #fff2dc; }
+.fineprint { color: #6e7d85; font-size: 11.5px; line-height: 1.6; margin-top: 15px; }
+.missing-yes { color: #9e2d25; font-weight: 700; }
+.missing-ok { color: #18705b; font-weight: 600; }
+
+/* footer */
+.foot { max-width: 1580px; margin: 0 auto; padding: 0 28px 36px; color: #6c7a80; font-size: 11.5px; line-height: 1.6; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.foot code { font-size: 10.5px; }
+
+@media (max-width: 1180px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .map-frame { height: 640px; }
+  .flows-layout { grid-template-columns: 260px minmax(0,1fr); }
+  .top-meta { display: none; }
+  .finding-grid { grid-template-columns: 1fr; }
+  .artifact-list { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 860px) {
+  .shell { padding: 26px 16px 70px; }
+  .topbar-inner { padding: 0 14px; gap: 12px; }
+  .brand small { display: none; }
+  .brand b { font-size: 12px; }
+  .brand-mark { width: 32px; height: 32px; font-size: 18px; }
+  .tab { padding: 0 10px; font-size: 12px; }
+  .view-head { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .view-head .right { text-align: left; }
+  .map-frame { height: 500px; }
+  .map-help { display: none; }
+  .map-context { grid-template-columns: 1fr; }
+  .flows-layout { grid-template-columns: 1fr; }
+  .flow-list { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .flow-tab { padding: 8px 9px; }
+  .flow-tab .fcount { display: none; }
+  .flow-tab .ftitle { font-size: 11.5px; }
+  .flow-panel { padding: 20px 17px; }
+  .decision-groups, .two-col { grid-template-columns: 1fr; }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .artifact-list { grid-template-columns: 1fr; }
+  .fn-stats { grid-template-columns: repeat(2, 1fr); }
+  .drawer { padding: 24px 20px 60px; }
+  .fn-grid { grid-template-columns: 1fr; }
+  .fn-tools { padding: 12px; }
+}
+@media (max-width: 520px) {
+  .kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { padding: 13px 12px 11px; min-height: 94px; }
+  .kpi .num { font-size: 25px; }
+  .kpi .lab { font-size: 11.5px; }
+  .kpi .sub { font-size: 10.5px; }
+  .flow-list { grid-template-columns: 1fr; }
+  .map-frame { height: 420px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand" aria-label="CONSTIL">
+      <span class="brand-mark">C</span>
+      <span><b>CONSTIL</b><small>backoffice · mapa de arquitetura</small></span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Secções do relatório">
+      <button class="tab active" type="button" role="tab" data-tab="map" id="tab-map" aria-controls="view-map" aria-selected="true">Mapa</button>
+      <button class="tab" type="button" role="tab" data-tab="functions" id="tab-functions" aria-controls="view-functions" aria-selected="false">Funções <span aria-hidden="true">33</span></button>
+      <button class="tab" type="button" role="tab" data-tab="flows" id="tab-flows" aria-controls="view-flows" aria-selected="false">Fluxos</button>
+      <button class="tab" type="button" role="tab" data-tab="decision" id="tab-decision" aria-controls="view-decision" aria-selected="false">Decisão</button>
+      <button class="tab" type="button" role="tab" data-tab="findings" id="tab-findings" aria-controls="view-findings" aria-selected="false">Achados</button>
+    </nav>
+    <div class="top-meta"><b>33 funções ACTIVE</b><br>remoto vinculado · 24 dez 2026</div>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="decision-callout" style="margin:0 0 22px;border-left-color:#bc352b;background:#f9e7e2;color:#622d26">
+    <b>Atualização 25/12/2026 — consumidores reais.</b> O checkout atual usa
+    <code>create-stripe-checkout</code> + <code>verify-stripe-payment</code> em modo
+    <code>stripe_live</code> e <code>mock-stripe</code> no modo simulado;
+    <code>mock-stripe/validate-coupon</code> continua a ser chamado sempre. Assim,
+    “desativar/consolidar” estas funções só depois de migrar o checkout. A Fase 0
+    já aplicada e a ordem correta estão em
+    <a href="PLANO_LIMPEZA_PRODUCAO.md">PLANO_LIMPEZA_PRODUCAO.md</a>.
+  </div>
+  <!-- ============================================================ MAPA -->
+  <section class="view active" id="view-map" role="tabpanel" aria-labelledby="tab-map">
+    <div class="view-head">
+      <div>
+        <p class="eyebrow">01 / Mapa de sistema</p>
+        <h1>Como o backoffice se liga.</h1>
+        <p class="lede">Uma leitura do sistema em camadas: o que entra, que funções Edge tratam, onde ficam os dados e que serviços externos participam. Clique num nó para focar as ligações; abra uma função para ver o contrato, as tabelas e a decisão de descarte.</p>
+      </div>
+      <div class="right">O frontend não está neste repositório. As setas representam chamadas, webhooks, acesso SQL e integrações detetadas no código e nos metadados remotos.</div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi" style="--k-color:#0d7b70">
+        <div class="num">33 <small>ACTIVE</small></div>
+        <div class="lab">Funções publicadas</div>
+        <div class="sub">Conteúdo idêntico ao código local nas 33 (após normalizar fim de linha).</div>
+      </div>
+      <div class="kpi" style="--k-color:#6d50be">
+        <div class="num">87 <small>tabelas · 44 RPCs</small></div>
+        <div class="lab">Schema real do Postgres</div>
+        <div class="sub">58 tabelas e 31 RPCs são referenciadas diretamente pelas funções Edge.</div>
+      </div>
+      <div class="kpi" style="--k-color:#d95d2f">
+        <div class="num">5 <small>vs 44</small></div>
+        <div class="lab">Migrations fora de sincronia</div>
+        <div class="sub">Só o remoto tem 5 migrations; nenhuma das 44 locais consta do histórico remoto.</div>
+      </div>
+      <div class="kpi" style="--k-color:#bc352b">
+        <div class="num">8 <small>funções</small></div>
+        <div class="lab">Desativar já</div>
+        <div class="sub">Inclui a cadeia promote-to-admin → reveal-service-key e relays de email abertos.</div>
+      </div>
+    </div>
+
+    <div class="map-toolbar">
+      <div class="legend" aria-label="Legenda">
+        <span><i class="swatch sw-entrada"></i>Entrada</span>
+        <span><i class="swatch sw-funcao"></i>Função</span>
+        <span><i class="swatch sw-dados"></i>Dados</span>
+        <span><i class="swatch sw-externo"></i>Externo</span>
+        <span><i class="line-swatch"></i>HTTP</span>
+        <span><i class="line-swatch dash"></i>Webhook / cron / SQL</span>
+      </div>
+      <div class="zoom-controls" aria-label="Controlos do mapa">
+        <button class="btn" type="button" id="zoomOut" aria-label="Diminuir zoom">−</button>
+        <span class="zoom-val" id="zoomVal">100%</span>
+        <button class="btn" type="button" id="zoomIn" aria-label="Aumentar zoom">+</button>
+        <button class="btn" type="button" id="zoomFit">Ajustar</button>
+      </div>
+    </div>
+
+    <div class="map-frame" id="mapFrame">
+      <div class="map-viewport" id="mapViewport" aria-label="Mapa interativo de arquitetura">
+        <div class="map-world" id="mapWorld">
+          <svg class="map-edges" id="mapEdges" viewBox="0 0 1560 1080" aria-hidden="true"></svg>
+          <div id="mapNodes"></div>
+        </div>
+      </div>
+      <div class="map-help">Arraste o fundo para mover · clique num nó para focar · <b>Esc</b> limpa a seleção</div>
+    </div>
+
+    <div class="map-context">
+      <div class="context-card" id="contextMain" aria-live="polite"></div>
+      <div class="context-card" id="contextSide"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ FUNÇÕES -->
+  <section class="view" id="view-functions" role="tabpanel" aria-labelledby="tab-functions">
+    <div class="view-head">
+      <div>
+        <p class="eyebrow">02 / Catálogo</p>
+        <h1>Trinta e três funções, um lugar para cada uma.</h1>
+        <p class="lede">Cada cartão é uma Edge Function publicada. Pesquise por nome, tabela, RPC ou conceito; filtre por domínio ou veredicto. Clique para abrir o contrato detalhado, as dependências e a razão da decisão.</p>
+      </div>
+      <div class="right">Classificação feita com base no código, no estado remoto e nos secrets. Não é uma autorização para apagar: leia sempre a pré-condição.</div>
+    </div>
+
+    <div class="fn-tools">
+      <div class="fn-tools-row">
+        <div class="search-wrap">
+          <input id="fnSearch" type="search" autocomplete="off" placeholder="Pesquisar: stripe, estimate_followups, SendGrid, webhook..." aria-label="Pesquisar funções">
+        </div>
+        <label class="muted" for="verdictFilter" style="font-size:12px">Veredicto</label>
+        <select id="verdictFilter" aria-label="Filtrar por veredicto"></select>
+        <span class="fn-count" id="fnCount" role="status"></span>
+      </div>
+      <div class="filter-chips" id="familyFilters" aria-label="Filtrar por domínio"></div>
+    </div>
+    <div class="fn-grid" id="fnGrid"></div>
+  </section>
+
+  <!-- ============================================================ FLUXOS -->
+  <section class="view" id="view-flows" role="tabpanel" aria-labelledby="tab-flows">
+    <div class="view-head">
+      <div>
+        <p class="eyebrow">03 / Fluxos</p>
+        <h1>O trabalho acontece em nove sequências.</h1>
+        <p class="lede">Cada fluxo mostra quem inicia, o que é gravado, que função responde e onde estão as alternativas antigas. Use os passos como guia; as funções são clicáveis em qualquer ponto.</p>
+      </div>
+      <div class="right">As setas de “quem chama” vieram do código e dos metadados. A configuração real de cron e Database Webhooks não está versionada — está assinalada como inferida.</div>
+    </div>
+    <div class="flows-layout">
+      <aside class="flow-list" id="flowList" aria-label="Lista de fluxos"></aside>
+      <div class="card flow-panel" id="flowPanel"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ DECISÃO -->
+  <section class="view" id="view-decision" role="tabpanel" aria-labelledby="tab-decision">
+    <div class="view-head">
+      <div>
+        <p class="eyebrow">04 / Decisão</p>
+        <h1>O que pode sair — e o que não pode.</h1>
+        <p class="lede">A regra é simples: só é descartável o que não está publicado, ou o que já tem substituto provado e chamadores migrados. Função ACTIVE não é “lixo” só porque está duplicada.</p>
+      </div>
+      <div class="right">As categorias abaixo agrupam as 33 funções remotas. A remoção do repositório de pastas não publicadas está tratada à parte.</div>
+    </div>
+    <div class="decision-callout"><b>Antes de apagar:</b> medir utilização real (logs/analytics do Supabase e referências no frontend), confirmar que não é rota de webhook/cron e garantir um substituto equivalente. O repositório não inclui o frontend nem o tráfego; por isso “legado” aqui significa “sem evidência de uso atual”, não “morto”.</div>
+    <div class="decision-groups" id="decisionGroups"></div>
+    <div class="card artifact-box">
+      <h3>Removível já do repositório (não está publicado)</h3>
+      <p class="muted" style="margin:6px 0 0;font-size:13px">Estas pastas não aparecem entre as 33 funções ACTIVE. São cópias locais; corrigir o `deno.json` que ainda aponta para elas antes de as apagar.</p>
+      <div class="artifact-list" id="artifactList"></div>
+    </div>
+    <div class="techdebt">
+      <div class="tdnum">≈10.777 <span style="font:500 13px var(--sans);color:#cbdbe3">linhas excedentes</span></div>
+      <div class="tdtxt"><b style="color:#fff2dc">27,8% de todo o TypeScript</b> está em cópias dos mesmos núcleos de email, assinatura e auth. Isto não se resolve apagando ficheiros: primeiro extrai-se para <code>_shared/</code> e reencaminham-se os imports. <a href="RELATORIO_REDUNDANCIAS.md">Relatório de redundâncias ↗</a></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ ACHADOS -->
+  <section class="view" id="view-findings" role="tabpanel" aria-labelledby="tab-findings">
+    <div class="view-head">
+      <div>
+        <p class="eyebrow">05 / Achados</p>
+        <h1>Riscos, vida remota e limites.</h1>
+        <p class="lede">O que se confirmou a partir do código local e do projeto Supabase vinculado. Não houve exploração ativa de vulnerabilidades, leitura de dados de utilizadores nem alteração do remoto.</p>
+      </div>
+      <div class="right">Data do levantamento: 24/12/2026. Versões e flags de JWT obtidas com `supabase functions list --output-format json`.</div>
+    </div>
+
+    <div class="decision-callout" style="border-left-color:#bc352b;background:#f9e7e2;color:#622d26"><b>Prioridade máxima:</b> <code>promote-to-admin</code> e <code>reveal-service-key</code> continuam ACTIVE. Em dois pedidos, uma conta autenticada qualquer obtém a <code>SUPABASE_SERVICE_ROLE_KEY</code>. Desativar ambas e rodar a chave é mais urgente do que qualquer refactor de redundância.</div>
+
+    <div class="finding-grid">
+      <article class="card finding crit">
+        <div class="finding-head"><h3>1 · De utilizador a service role em dois pedidos</h3><span class="sev crit">CRÍTICO</span></div>
+        <p><code>promote-to-admin</code> lê o <code>userId</code> do próprio token e atualiza <code>user_roles</code> para admin, sem chamar <code>has_role</code>. Depois, <code>reveal-service-key</code> devolve a service role key a quem tiver o papel admin. Ambos estão ACTIVE.</p>
+        <ul><li>Qualquer sessão autenticada pode executar o primeiro passo.</li><li>O segundo passo entrega a chave que ignora RLS e permite acesso total aos dados.</li><li>Ao desativar, rodar a service role key (e verificar logs de acesso às duas funções).</li></ul>
+        <div class="evidence">promote-to-admin/index.ts:45–65 · reveal-service-key/index.ts:54 · verify_jwt=false / true</div>
+      </article>
+
+      <article class="card finding crit">
+        <div class="finding-head"><h3>2 · Créditos grátis com mock-stripe</h3><span class="sev crit">CRÍTICO</span></div>
+        <p><code>mock-stripe</code> aceita um utilizador autenticado qualquer. <code>create-payment-intent</code> cria uma transação pendente e <code>confirm-payment</code> marca-a como paga e concede os créditos sem cobrança real. O <code>txn.user_id</code> é o próprio chamador.</p>
+        <ul><li>O <code>extrutura.md</code> já mandava desativar em produção; a função continua ACTIVE (v46, verify_jwt=false).</li><li>Os endpoints <code>/webhook</code> e <code>/events</code> do simulador também respondem sem auth.</li></ul>
+        <div class="evidence">mock-stripe/index.ts:108–110, 190–226 · sem verificação de pagamento real</div>
+      </article>
+
+      <article class="card finding crit">
+        <div class="finding-head"><h3>3 · stripe-webhook aceita eventos sem assinatura</h3><span class="sev crit">CRÍTICO</span></div>
+        <p>Se <code>STRIPE_WEBHOOK_SECRET</code> não estiver configurado, o webhook faz <code>event = JSON.parse(body)</code> e não valida o header <code>stripe-signature</code>. O secret não existe entre os 49 secrets remotos; a função está ACTIVE com <code>verify_jwt=false</code>.</p>
+        <ul><li>Um evento forjado <code>invoice.paid</code> entra no mesmo caminho que concede créditos, subscrições, vendas e comissões.</li><li>O handler <code>/stripe-webhook</code> da v1-5 exige assinatura, mas também não tem o secret: devolve 400 em vez de processar.</li><li>Configurar o secret não basta: confirmar o endpoint que o Stripe realmente chama e desativar o caminho legado.</li></ul>
+        <div class="evidence">stripe-webhook/index.ts:36–50 · secrets remotos: STRIPE_WEBHOOK_SECRET ausente</div>
+      </article>
+
+      <article class="card finding crit">
+        <div class="finding-head"><h3>4 · Três relays de email abertos</h3><span class="sev crit">CRÍTICO</span></div>
+        <p>O <code>user-api-test</code> declara explicitamente os endpoints <code>sendgrid/*</code> como públicos antes da fronteira de autenticação (linha 2358). O <code>sendgrid</code> autónomo e o <code>send-email</code> não leem sequer o header <code>Authorization</code>. Os três estão ACTIVE com <code>verify_jwt=false</code>.</p>
+        <ul><li><code>user-api-test</code> aceita <code>to</code>, <code>subject</code>, <code>html</code>, <code>cc</code>, <code>bcc</code> em <code>/sendgrid/send</code> e <code>/sendgrid/send-real</code>.</li><li><code>sendgrid</code> tem 15 rotas de envio/templates sem auth; <code>send-email</code> envia um texto fixo a partir de um Gmail pessoal.</li><li>Atenção ao acoplamiento: a <code>user-api-v1-5</code> chama <code>sendgrid</code> por HTTP para OTP, welcome e reset. A correção é autenticar o <code>sendgrid</code> e atualizar esse cliente — não apagar às cegas.</li></ul>
+        <div class="evidence">user-api-test/index.ts:1835–2358 · sendgrid/index.ts · send-email/index.ts:30–41</div>
+      </article>
+
+      <article class="card finding crit">
+        <div class="finding-head"><h3>5 · Nylas: assinatura inválida não trava</h3><span class="sev crit">CRÍTICO</span></div>
+        <p>O <code>nylas-webhook</code> calcula a assinatura, mas quando é inválida só faz <code>console.warn("... Bypassing for debugging.")</code> e continua: o <code>return 401</code> está comentado. Ainda existe um segredo literal de fallback no código.</p>
+        <ul><li>A função está ACTIVE e <code>verify_jwt=false</code>; pode ser chamada por qualquer pessoa.</li><li>O handler altera <code>estimate_followups</code> para <code>replied</code> por igualdade de email do remetente, insere <code>raw_emails</code> e vai buscar dados à API Nylas.</li><li>O <code>ai-chat</code> responde 410 a <code>nylas-*</code> e diz que a integração foi retirada. Rotação do segredo/token é necessária antes de remover.</li></ul>
+        <div class="evidence">nylas-webhook/index.ts:54, 75–82, 152–186 · ai-chat/index.ts:76–81</div>
+      </article>
+
+      <article class="card finding warn">
+        <div class="finding-head"><h3>6 · Background acionável sem auth própria</h3><span class="sev warn">ALTO</span></div>
+        <p><code>sync-contact-to-ghl</code>, <code>retry-pending-ghl-sync</code> e <code>reconcile-ghl-contacts</code> estão com <code>verify_jwt=false</code> e não leem <code>Authorization</code> nem validam segredo no <code>index.ts</code>. <code>expire-trials</code> e <code>unlock-commissions</code> têm <code>verify_jwt=true</code>, mas nenhuma verificação de role.</p>
+        <ul><li>Os primeiros podem ser acionados por qualquer cliente para escrever/fazer chamadas à API GHL, gastando a chave e criando contactos.</li><li>Os jobs determinísticos (expirar trials, libertar comissões) não são controláveis pelo atacante, mas não deviam depender só de um JWT de projeto.</li><li>Proteger com segredo de cron/assinatura e restringir a uma service role.</li></ul>
+        <div class="evidence">sync-contact-to-ghl · retry-pending-ghl-sync · reconcile-ghl-contacts · expire-trials · unlock-commissions</div>
+      </article>
+
+      <article class="card finding warn">
+        <div class="finding-head"><h3>7 · sendgrid-inbound está publicado mas inoperante</h3><span class="sev warn">ALTO</span></div>
+        <p><code>sendgrid-inbound</code> exige <code>SENDGRID_INBOUND_BASIC_USER</code>, <code>SENDGRID_INBOUND_BASIC_PASS</code> e <code>SENDGRID_INBOUND_HMAC_SECRET</code>; se faltar algum devolve 500 antes de processar. Nenhum destes três (nem <code>SENDGRID_INBOUND_DOMAIN</code>) existe nos 49 secrets remotos.</p>
+        <ul><li>Além disso o remoto tem <code>verify_jwt=true</code>: o gateway exige JWT de projeto, coisa que um POST do SendGrid Inbound Parse não fornece por defeito.</li><li>O código cai para IMAP (<code>FOLLOWUP_IMAP_USER/PASSWORD</code>, ambos presentes) e usa a inbox como Reply-To. Por isso o worker de follow-ups pode continuar — mas o caminho SendGrid Inbound e os reply tokens assinados não funcionam.</li><li><code>STRIPE_WEBHOOK_SECRET</code> também falta; confirmar as variáveis que têm fallback (OPENAI_API_KEY → REMODEL_OPENAI_API_KEY, etc.).</li></ul>
+        <div class="evidence">sendgrid-inbound/index.ts:60–66, 184–193 · secrets remotos (49 nomes)</div>
+      </article>
+
+      <article class="card finding info">
+        <div class="finding-head"><h3>8 · O schema real não se reconstrói do repositório</h3><span class="sev info">DRIFT</span></div>
+        <p><code>supabase migration list --linked</code>: nenhuma das 44 migrations locais aparece como aplicada no remoto; existem 5 migrations só no remoto. <code>gen types --linked</code> devolve 87 tabelas, 1 view e 44 RPCs que são a verdade para esta análise.</p>
+        <ul><li>41 das 87 tabelas nunca são nomeadas por nenhuma migration local (ex.: todo o domínio <code>remodel_*</code>, follow-ups, email intelligence, ledger de PDF).</li><li>Uma migration local cria <code>admin_requests</code>, que não existe no schema remoto atual.</li><li>Não aplicar migrations locais em produção sem diff: o histórico remoto já está noutro estado. Fazer baseline/`db pull` primeiro.</li></ul>
+        <div class="evidence">44 locais · 5 remontas · 0 em comum · 41/87 tabelas sem menção local</div>
+      </article>
+    </div>
+
+    <hr class="rule">
+    <h2>O operacional medido</h2>
+    <div class="metric-grid">
+      <div class="metric"><b>33 / 33</b><span>funções ACTIVE com conteúdo igual ao local (após normalizar CRLF→LF)</span></div>
+      <div class="metric"><b>2</b><span>pastas locais não publicadas: <code>auth/</code> e <code>auth-api/</code> (ambas com 9 ficheiros)</span></div>
+      <div class="metric"><b>58 / 87</b><span>tabelas referenciadas diretamente no código das funções Edge; 29 não aparecem</span></div>
+      <div class="metric"><b>31 / 44</b><span>RPCs chamadas diretamente no TypeScript; as restantes podem ser triggers, SQL interno ou frontend</span></div>
+    </div>
+    <div class="two-col">
+      <div class="card list-card">
+        <h3>O que ainda não pode descartar do schema</h3>
+        <p>As 29 tabelas não referenciadas no TypeScript <b>não são automaticamente mortas</b>: o frontend pode consultá-las via PostgREST/RLS. Entre elas estão <code>products</code>, <code>taxes</code>, <code>invoice_items</code>, <code>estimate_items</code>, <code>estimate_pdfs</code>, <code>invoice_pdfs</code>, <code>payout_requests</code>, <code>contacts</code>, <code>tasks</code>, <code>sendgrid_inbound_events</code>, <code>pdf_job_idempotency</code> e <code>pdf_job_accounting_ledger</code>. Várias são usadas por RPCs/triggers ou pelo frontend. Antes de remover: olhar grants/RLS, dependências de views/RPCs e logs de query.</p>
+        <p>O mesmo para os RPCs não chamados diretamente: <code>approve_review_queue_item</code>, <code>reject_review_queue_item</code>, <code>invalidate_user_sessions</code>, <code>validate_session</code>, <code>toggle_task_status</code>, <code>relatorio_completo_cliente*</code> podem ser invocados pelo frontend.</p>
+      </div>
+      <div class="card list-card">
+        <h3>Limites desta análise</h3>
+        <ul>
+          <li>Não há frontend neste repositório: não sei que URL cada ecrã chama.</li>
+          <li>Não li logs/analytics de invocação nem dados de tabelas; “ACTIVE” não é prova de tráfego.</li>
+          <li>Os gatilhos de cron e Database Webhooks não estão versionados. As setas de cron são inferidas por nomes e lógica.</li>
+          <li>Não testei exploits nem alterei o remoto. Os riscos vêm de leitura de código + flags/secrets observados.</li>
+          <li>O inventário de envs é estático e pode falhar leituras dinâmicas (ex.: IMAP lê via <code>envGetter</code>); usei correções manuais pontuais.</li>
+          <li>O <code>gen types</code> dá tabelas, colunas, relações e RPCs — não policies, grants ou triggers.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="method">
+      <b>Método.</b> Descarreguei as 33 funções remotas com <code>supabase functions download --use-api</code> para uma pasta isolada e comparei o conteúdo com o repositório (hash após normalização CRLF→LF). Cruzei os metadados de <code>functions list</code> (versão, data, <code>verify_jwt</code>) e os nomes dos 49 secrets. Gerei os tipos do banco com <code>supabase gen types typescript --linked</code> e extraí tabelas/views/RPCs. Inventariei estaticamente <code>Deno.serve</code>, rotas/ações, <code>.from()</code>, <code>.rpc()</code>, buckets, hosts e <code>Deno.env.get()</code> em cada pasta; li manualmente os fluxos críticos de auth, pagamento, assinatura, follow-ups e CRM. Para o histórico, usei <code>supabase migration list --linked</code> e <code>supabase migration fetch --linked</code> para uma pasta isolada.
+    </div>
+    <p class="fineprint">Relatório companion em Markdown: <a href="RELATORIO_ARQUITETURA.md">RELATORIO_ARQUITETURA.md</a> · redundâncias: <a href="RELATORIO_REDUNDANCIAS.md">RELATORIO_REDUNDANCIAS.md</a>. Página autocontida, sem dependências externas. Os dados de funções e fluxos estão embutidos no ficheiro; funciona offline.</p>
+  </section>
+</main>
+
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
+  <button class="drawer-close" id="drawerClose" type="button" aria-label="Fechar detalhes">×</button>
+  <div id="drawerBody"></div>
+</aside>
+
+<footer class="foot">
+  <span>CONSTIL · backoffice — levantamento de arquitetura e decisão. <b>Snapshot:</b> 24/12/2026, projeto Supabase vinculado.</span>
+  <span>Interativo e autocontido · 33 funções · 87 tabelas · 9 fluxos</span>
+</footer>
+
+<script id="arch-data" type="application/json">{"meta":{"title":"CONSTIL · Backoffice — Arquitetura, funções e decisões","generated":"2026-12-24","functions":33,"tables":87,"views":1,"rpcs":44,"tablesReferenced":58,"rpcsReferenced":31,"tablesUnreferenced":29,"secrets":2,"localMigrations":44,"remoteMigrations":5},"families":{"commerce":{"label":"Núcleo comercial","short":"Comércio & conta","desc":"API principal do backoffice: conta, créditos, faturação e emails de documentos."},"docs":{"label":"Documentos & IA","short":"Documentos & IA","desc":"Orçamentos com IA, plantas, remodelação, assinatura e automação documental."},"comms":{"label":"Email & eventos","short":"Email & eventos","desc":"Envio SendGrid, eventos de entrega, inbound e email intelligence."},"billing":{"label":"Pagamentos & comissões","short":"Pagamentos","desc":"Checkout, ativação de pagamentos, trials, Stripe Connect e comissões."},"crm":{"label":"CRM, leads & suporte","short":"CRM & leads","desc":"Formulários públicos, GoHighLevel, Meta CAPI e pedidos de suporte."},"admin":{"label":"Administração","short":"Administração","desc":"Criação e gestão de utilizadores, papéis e segredos."}},"verdicts":{"desativar":{"label":"Desativar já","short":"risco ativo","desc":"Há um risco explorável hoje ou o endpoint já não devia estar exposto. Desativar/rodar antes de qualquer limpeza."},"corrigir":{"label":"Corrigir já","short":"quebrado / má configuração","desc":"A função é necessária ao fluxo atual mas não funciona como está configurada."},"consolidar":{"label":"Consolidar e retirar","short":"duplicado / legado","desc":"Há uma implementação mais nova ou equivalente. Migrar chamadores, comparar paridade e só depois remover."},"validar":{"label":"Validar uso antes de decidir","short":"indefinido","desc":"Publicado, mas o repositório não dá evidência suficiente de uso atual ou de paridade. Medir tráfego antes de decidir."},"manter":{"label":"Manter — não descartar","short":"essencial / atual","desc":"Tem papel único, é a implementação mais atual do domínio ou é a fonte de verdade funcional."}},"verdictOrder":["desativar","corrigir","consolidar","validar","manter"],"familyOrder":["commerce","docs","comms","billing","crm","admin"],"risks":{"critico":{"label":"CRÍTICO","class":"risk-critical"},"alto":{"label":"ALTO","class":"risk-high"},"medio":{"label":"MÉDIO","class":"risk-medium"},"baixo":{"label":"BAIXO","class":"risk-low"},"":{"label":"","class":""}},"verdictCounts":{"desativar":8,"corrigir":1,"consolidar":3,"validar":2,"manter":19},"familyCounts":{"commerce":3,"docs":6,"comms":5,"billing":7,"crm":8,"admin":4},"functions":[{"slug":"user-api","family":"commerce","verdict":"manter","risk":"","summary":"Monólito principal do backoffice: cadastro/login (inclui Google, OTP e reset), perfil, pacotes, créditos, trials, checkout Stripe, faturas e todo o envio de orçamentos/follow-ups.","rationale":"É a API mais completa e recente (v62, atualizada em 24/12/2026, 29 rotas). Serve de fonte de verdade funcional enquanto a modularização não tiver paridade.","triggers":["App/Backoffice — rotas públicas e autenticadas (Bearer)"],"external":["Supabase Auth","Stripe","SendGrid","Supabase Storage (estimate-documents)"],"routes":["packages","register","login","send-signup-otp","forgot-password","verify-otp","reset-password","google","auth/google","template/send-estimate/capabilities","credits","get_profile","list_invoices","create-checkout","verify-payment","validate-coupon","wallet","subscription","start-trial","verify-trial","template-access","credit-config","consume-credit","invoice-generated","template/send-invoice","template/send-estimate","send-direct-email","followup-action","email-stats"],"tables":["clients","commissions","company_profiles","coupons","credit_action_config","credit_packages","credit_transactions","email_dispatch_logs","estimate_followups","estimate_mails","estimate_signing_requests","estimates","followup_templates","global_settings","invoice_mails","invoice_reminder_templates","invoice_reminders","invoices","manager_influencers","password_reset_otps","payment_transactions","profiles","rate_limits","reminder_rules","sales","sessions","subscriptions","user_attributions","user_credit_wallets","user_credits","user_notifications"],"other_from":[],"buckets":["estimate-documents"],"rpcs":["claim_owner_signature_notification_atomic","finalize_dispatch_log_atomic","finalize_owner_signature_notification_atomic","reserve_email_dispatch_atomic","transition_automation_sequence_atomic","update_dispatch_operation_context_atomic","upsert_followup_after_manual_send_atomic"],"envs":["ALLOWED_APP_ORIGINS","APP_BASE_URL","FOLLOWUP_IMAP_USER","SENDGRID_API_KEY","SENDGRID_INBOUND_DOMAIN","SENDGRID_INBOUND_HMAC_SECRET","STRIPE_SECRET_KEY","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.sendgrid.com","esm.sh"],"files":3,"lines":4861,"version":62,"verify_jwt":false,"updated":"2026-12-24","source":"supabase/functions/user-api/index.ts"},{"slug":"ai-chat","family":"docs","verdict":"manter","risk":"","summary":"Assistente de orçamentos por IA (chat, aplicar/histórico de alterações) e dispatch de email transacional com link de assinatura seguro. As ações nylas-* devolvem 410 (integração declarada retirada).","rationale":"Funcionalidade própria e recente (v68, 23/12/2026); usa os mesmos núcleos de email/assinatura que o user-api, mas é o único sítio que expõe o chat/aplicação de alterações.","triggers":["App/Backoffice — JSON actions com Bearer"],"external":["Fireworks API","SendGrid","Supabase Storage (estimate-documents)"],"routes":["chat","apply","history","summarize-email","send-email-capabilities","send-email"],"tables":["ai_estimate_chatbot","ai_estimate_results","ai_estimates","estimate_followups","estimate_signing_requests","estimates","followup_templates","profiles"],"other_from":[],"buckets":["estimate-documents"],"rpcs":["claim_owner_signature_notification_atomic","finalize_dispatch_log_atomic","finalize_owner_signature_notification_atomic","merge_estimate_page_fields","reserve_email_dispatch_atomic","update_dispatch_operation_context_atomic","upsert_followup_after_manual_send_atomic"],"envs":["ALLOWED_APP_ORIGINS","APP_BASE_URL","FIREWORKS_API_KEY","FOLLOWUP_IMAP_USER","SENDGRID_API_KEY","SENDGRID_INBOUND_DOMAIN","SENDGRID_INBOUND_HMAC_SECRET","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.fireworks.ai","api.sendgrid.com","esm.sh"],"files":3,"lines":2966,"version":68,"verify_jwt":false,"updated":"2026-12-23","source":"supabase/functions/ai-chat/index.ts"},{"slug":"estimate-esign","family":"docs","verdict":"manter","risk":"","summary":"API pública de assinatura de orçamentos: abrir revisão por link/token, aceitar assinatura, gerar/descarregar PDFs e gerir notificações/lista de documentos assinados.","rationale":"Implementa o percurso de assinatura e os RPCs atómicos; não existe equivalente completo noutra função. É das funções mais recentes (v11, 24/12/2026).","triggers":["Cliente final — link de assinatura","App/Backoffice — ações de owner","Cron/EMAIL_CRON_SECRET — notificações pendentes"],"external":["SendGrid","Supabase Storage (estimate-documents)"],"routes":["review","download-sent-pdf","download-signed-pdf","submit-signature","process-pending-notifications","preflight-send","create-session","finalize-sent-pdf","owner-list-signed","owner-download-signed-pdf"],"tables":["ai_estimate_results","ai_estimates","estimate_owner_notifications","estimate_signing_requests","estimates"],"other_from":[],"buckets":["estimate-documents"],"rpcs":["claim_estimate_signing_submission_atomic","claim_owner_signature_notification_atomic","complete_estimate_signing_submission_atomic","finalize_owner_signature_notification_atomic","release_estimate_signing_claim_atomic"],"envs":["ALLOWED_APP_ORIGINS","APP_BASE_URL","CRON_SECRET","EMAIL_CRON_SECRET","SENDGRID_API_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.sendgrid.com","esm.sh"],"files":3,"lines":3114,"version":11,"verify_jwt":false,"updated":"2026-12-24","source":"supabase/functions/estimate-esign/index.ts"},{"slug":"process-estimate-followups","family":"docs","verdict":"manter","risk":"","summary":"Worker de follow-ups: claims atómicos, envio SendGrid de sequências, sincronização IMAP de respostas e retry de notificações de assinatura. Tem gate de envio ao vivo por ambiente + BD.","rationale":"Peça central do fluxo de follow-up e das notificações de assinatura; não pode ser removida sem substituto para o agendamento, claims e sincronização IMAP.","triggers":["Cron autenticado por x-cron-secret/service role","Chamadas manuais autorizadas"],"external":["SendGrid","IMAP","Supabase Storage (estimate-documents)"],"routes":[],"tables":["ai_estimates","company_profiles","email_automation_settings","email_dispatch_logs","estimate_followups","estimate_signing_requests","estimates","followup_templates","profiles","user_notifications"],"other_from":[],"buckets":["estimate-documents"],"rpcs":["claim_due_followups_atomic","claim_owner_signature_notification_atomic","claim_sendgrid_inbound_event","complete_followup_dispatch_atomic","finalize_dispatch_log_atomic","finalize_owner_signature_notification_atomic","mark_sendgrid_inbound_event_failed","record_sendgrid_inbound_reply_atomic","reserve_email_dispatch_atomic"],"envs":["ALLOWED_APP_ORIGINS","APP_BASE_URL","AUTOMATION_LIVE_SENDING_ENABLED","EMAIL_CRON_SECRET","FOLLOWUP_IMAP_PASSWORD","FOLLOWUP_IMAP_USER","SENDGRID_API_KEY","SENDGRID_INBOUND_DOMAIN","SENDGRID_INBOUND_HMAC_SECRET","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.sendgrid.com","esm.sh"],"files":4,"lines":4353,"version":42,"verify_jwt":false,"updated":"2026-12-24","source":"supabase/functions/process-estimate-followups/index.ts"},{"slug":"blueprint-estimate","family":"docs","verdict":"manter","risk":"","summary":"Pipeline de orçamento por planta: URL pré-assinada S3 para upload, arranque atómico com créditos/ledger/idempotência e dispatch para um worker FastAPI; status, reconcile e quote.","rationale":"Fluxo de produto próprio (orçamento por planta) com ledger de créditos e proteção de idempotência. Não há alternativa no código atual.","triggers":["App/Backoffice ou plugin ChatGPT — token de utilizador"],"external":["AWS S3","Worker FastAPI externo"],"routes":["create-upload-url","start-estimate","get-job-status","quote","reconcile"],"tables":["pdf_jobs"],"other_from":[],"buckets":[],"rpcs":["refund_pdf_estimation_atomic","start_pdf_estimation_atomic"],"envs":["AWS_ACCESS_KEY_ID","AWS_REGION","AWS_SECRET_ACCESS_KEY","AWS_STORAGE_BUCKET_NAME","FASTAPI_AUTH_TOKEN","FASTAPI_SHARED_SECRET","FASTAPI_URL","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL","VITE_AWS_ACCESS_KEY_ID","VITE_AWS_REGION","VITE_AWS_SECRET_ACCESS_KEY","VITE_AWS_STORAGE_BUCKET_NAME"],"hosts":["esm.sh","paybue-quee.hnhsofttechsolutions.com"],"files":1,"lines":970,"version":22,"verify_jwt":false,"updated":"2026-10-10","source":"supabase/functions/blueprint-estimate/index.ts"},{"slug":"constil-remodel","family":"docs","verdict":"manter","risk":"","summary":"Backend do Remodel Studio: análise/geração de imagem, layout, perguntas, fornecedores, projetos e jobs assíncronos por RPC. Exige JWT de utilizador.","rationale":"Produto distinto e recente (v16, 11/12/2026), com tabelas remodel_* próprias, RPCs e storage próprios. Não é duplicado por outra função.","triggers":["App/Backoffice — JWT"],"external":["OpenAI","Apify","Frankfurter","Supabase Storage (remodel-studio-assets)"],"routes":["capabilities","rates","analyze","questions","layout","image","suppliers","job-status","cancel-job","upload-url","list-projects","save-project","get-project","delete-project"],"tables":["remodel_designs","remodel_estimates","remodel_jobs","remodel_project_images","remodel_projects","remodel_provider_cache","remodel_supplier_quotes"],"other_from":[],"buckets":[],"rpcs":["remodel_cancel_job_atomic","remodel_check_rate_limit","remodel_claim_job_atomic","remodel_complete_job_atomic","remodel_heartbeat_job_atomic","remodel_recover_stale_jobs","remodel_update_job_progress_atomic"],"envs":["APIFY_TOKEN","OPENAI_API_KEY","REMODEL_ALLOWED_ORIGINS","REMODEL_ALLOWED_TEST_USER_IDS","REMODEL_APIFY_TOKEN","REMODEL_IMAGE_MODEL","REMODEL_LIVE_PROVIDERS_ENABLED","REMODEL_OPENAI_API_KEY","REMODEL_VISION_MODEL","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["127.0.0.1","api.apify.com","api.frankfurter.app","api.openai.com","app.constil.com","constil.com","localhost"],"files":1,"lines":2208,"version":16,"verify_jwt":true,"updated":"2026-12-11","source":"supabase/functions/constil-remodel/index.ts"},{"slug":"sendgrid-webhook","family":"comms","verdict":"manter","risk":"","summary":"Recebe eventos de entrega do SendGrid, verifica assinatura ECDSA, reivindica o evento de forma idempotente e aplica o estado a dispatch/follow-ups via RPC.","rationale":"Único consumidor atual dos eventos de entrega do SendGrid. Mantém a máquina de estados dos emails; não existe substituto.","triggers":["SendGrid Event Webhook"],"external":["Postgres (RPCs de claim/apply)"],"routes":[],"tables":["sendgrid_webhook_events"],"other_from":[],"buckets":[],"rpcs":["apply_sendgrid_event_atomic","claim_sendgrid_webhook_event","mark_sendgrid_webhook_event_failed"],"envs":["SENDGRID_EVENT_MAX_AGE_SECONDS","SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":2,"lines":928,"version":10,"verify_jwt":false,"updated":"2026-12-12","source":"supabase/functions/sendgrid-webhook/index.ts"},{"slug":"sendgrid-inbound","family":"comms","verdict":"corrigir","risk":"alto","summary":"Recebe Inbound Parse, valida Basic Auth + token assinado, correlaciona a resposta com o follow-up e grava raw_emails/estado via RPC atómico. Hoje falha fechado: faltam secrets e o gateway exige JWT.","rationale":"Não descartar: é o caminho moderno para respostas inbound. Corrigir a configuração e testar. Enquanto isso, o fallback é sincronização IMAP.","triggers":["SendGrid Inbound Parse (POST)"],"external":["Postgres (RPCs de claim/record)"],"routes":[],"tables":["estimate_followups"],"other_from":[],"buckets":[],"rpcs":["claim_sendgrid_inbound_event","mark_sendgrid_inbound_event_failed","record_sendgrid_inbound_reply_atomic"],"envs":["SENDGRID_INBOUND_BASIC_PASS","SENDGRID_INBOUND_BASIC_USER","SENDGRID_INBOUND_HMAC_SECRET","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":2,"lines":951,"version":7,"verify_jwt":true,"updated":"2026-12-22","source":"supabase/functions/sendgrid-inbound/index.ts"},{"slug":"contact-form-1","family":"crm","verdict":"manter","risk":"","summary":"Formulário público mais recente: valida/sanitiza, insere em contact_messages com service role e alerta marketing via SendGrid.","rationale":"Versão mais recente (v20, 24/11/2026) e mais completa que contact-form. É o candidato natural a formulário canónico do site.","triggers":["Site público — sem login"],"external":["SendGrid","Postgres (contact_messages)"],"routes":[],"tables":["contact_messages"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SENDGRID_API_KEY","SENDGRID_API_KEYnew","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.sendgrid.com","deno.land","esm.sh"],"files":1,"lines":132,"version":20,"verify_jwt":false,"updated":"2026-11-24","source":"supabase/functions/contact-form-1/index.ts"},{"slug":"contact-form","family":"crm","verdict":"consolidar","risk":"","summary":"Versão anterior do mesmo formulário; insere contact_messages e envia alerta de marketing. Está ACTIVE mesmo com a -1 mais recente.","rationale":"Duplicado funcional. Confirmar no site qual endpoint é chamado; migrar para contact-form-1 e remover esta versão depois.","triggers":["Site público — sem login"],"external":["SendGrid","Postgres (contact_messages)"],"routes":[],"tables":["contact_messages"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SENDGRID_API_KEY","SENDGRID_API_KEYnew","SUPABASE_ANON_KEY","SUPABASE_URL"],"hosts":["api.sendgrid.com","deno.land","esm.sh"],"files":1,"lines":107,"version":33,"verify_jwt":false,"updated":"2026-10-01","source":"supabase/functions/contact-form/index.ts"},{"slug":"ghl-webhook","family":"crm","verdict":"manter","risk":"","summary":"Recebe webhooks GHL (contact.create/update) autenticados por GHL_WEBHOOK_SECRET e faz upsert do contacto em ghl_contacts, ligando-o a profiles.","rationale":"É o único caminho de entrada de alterações GHL para o Supabase; mantém a sincronização bidirecional.","triggers":["GHL Webhook"],"external":["Postgres (ghl_contacts, profiles)"],"routes":[],"tables":["ghl_contacts","profiles"],"other_from":[],"buckets":[],"rpcs":[],"envs":["GHL_WEBHOOK_SECRET","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["deno.land","esm.sh"],"files":1,"lines":285,"version":25,"verify_jwt":false,"updated":"2026-11-27","source":"supabase/functions/ghl-webhook/index.ts"},{"slug":"reconcile-ghl-contacts","family":"crm","verdict":"manter","risk":"alto","summary":"Job de reconciliação outbound: procura profiles não sincronizados, cria/atualiza o contacto na API GHL e regista o mapeamento ghl_contacts.","rationale":"Mantém o sentido Supabase → GHL. É necessário, mas foi publicado sem auth interna (verify_jwt=false e sem verificação no código); proteger antes de manter exposto.","triggers":["Cron/chamada manual — pública no remoto (sem auth interna)"],"external":["GHL API","Postgres"],"routes":[],"tables":["ghl_contacts","profiles"],"other_from":[],"buckets":[],"rpcs":[],"envs":["GHL_API_KEY","GHL_LOCATION_ID","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL","TEMP_SERVICE_KEY"],"hosts":["deno.land","esm.sh","services.leadconnectorhq.com"],"files":1,"lines":204,"version":22,"verify_jwt":false,"updated":"2026-11-26","source":"supabase/functions/reconcile-ghl-contacts/index.ts"},{"slug":"retry-pending-ghl-sync","family":"crm","verdict":"manter","risk":"alto","summary":"Retenta contact_messages com ghl_synced=false até 5 tentativas, reenviando o payload ao webhook GHL hardcoded.","rationale":"Mantém a resiliência da sincronização de leads. Consolidar o reenvio com sync-contact-to-ghl e proteger com segredo de cron; não descartar sem substituir o retry.","triggers":["Cron/chamada manual — sem auth interna"],"external":["GHL webhook (URL hardcoded)","Postgres (contact_messages)"],"routes":[],"tables":["contact_messages"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["deno.land","esm.sh","services.leadconnectorhq.com"],"files":1,"lines":86,"version":20,"verify_jwt":false,"updated":"2026-11-23","source":"supabase/functions/retry-pending-ghl-sync/index.ts"},{"slug":"sync-contact-to-ghl","family":"crm","verdict":"manter","risk":"alto","summary":"Database webhook: em INSERT de contact_messages envia o lead para um webhook GHL hardcoded e atualiza ghl_synced/erro/attempts.","rationale":"Primeiro elo do envio de leads para o GHL. Necessário, mas sem auth interna e com a URL de webhook no código; extrair para secret e proteger.","triggers":["Database Webhook ou POST manual — payload type=INSERT"],"external":["GHL webhook (URL hardcoded)","Postgres (contact_messages)"],"routes":[],"tables":["contact_messages"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["deno.land","esm.sh","services.leadconnectorhq.com"],"files":1,"lines":83,"version":20,"verify_jwt":false,"updated":"2026-11-23","source":"supabase/functions/sync-contact-to-ghl/index.ts"},{"slug":"meta-capi","family":"crm","verdict":"manter","risk":"","summary":"Converte eventos/leads em chamadas à Meta Conversions API, com validação de IP/origem e rate-limit atómico em Postgres; não tem tabelas próprias.","rationale":"Integração de marketing própria, com RPC de rate-limit. Rever a política de origem/IP antes de mudar; não há duplicado.","triggers":["App/Backoffice (verify_jwt=true)"],"external":["Meta Graph API","Postgres (RPC check_meta_capi_rate_limit)"],"routes":[],"tables":[],"other_from":[],"buckets":[],"rpcs":["check_meta_capi_rate_limit"],"envs":["CAPI_TEST_KEY","DENO_DEPLOYMENT_ID","META_CAPI_ACCESS_TOKEN","META_PIXEL_ID","SB_EXECUTION_ID","SB_REGION","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["127.0.0.1","constil.com","deno.land","esm.sh","graph.facebook.com","localhost","lovable.dev","www.constil.com"],"files":1,"lines":326,"version":30,"verify_jwt":true,"updated":"2026-10-13","source":"supabase/functions/meta-capi/index.ts"},{"slug":"nylas-webhook","family":"comms","verdict":"desativar","risk":"critico","summary":"Integração legada Nylas: marca follow-ups como replied pelo remetente, insere raw_emails para AI e obtém a mensagem via Nylas. A assinatura inválida é apenas logada (bypass) e existe um segredo fallback no código.","rationale":"Desativar já: o próprio ai-chat diz que a integração Nylas foi retirada; além disso a verificação de assinatura falha aberta. Validar depois se algum tráfego antigo ainda chega e remover.","triggers":["Nylas Webhook"],"external":["Nylas API","Postgres (estimate_followups, raw_emails, webhook_logs)"],"routes":[],"tables":["estimate_followups","raw_emails","webhook_logs"],"other_from":[],"buckets":[],"rpcs":[],"envs":["NYLAS_API_KEY","NYLAS_WEBHOOK_SECRET","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.us.nylas.com","esm.sh"],"files":1,"lines":221,"version":41,"verify_jwt":false,"updated":"2026-07-23","source":"supabase/functions/nylas-webhook/index.ts"},{"slug":"process-email-ai","family":"docs","verdict":"validar","risk":"","summary":"Classifica emails pendentes em raw_emails com Fireworks, extrai campos e cria itens em review_queue; atualiza o estado. É chamado por HTTP pelo nylas-webhook (linha 196) e pode receber dados do sendgrid-inbound atual.","rationale":"O chamador confirmado é o nylas-webhook, que o próprio ai-chat declara retirado. verify_jwt=true e raw_emails também pode vir do inbound atual: confirmar tráfego antes de decidir; provável legado ligado ao Nylas.","triggers":["nylas-webhook (HTTP interno) — pipeline antigo","verify_jwt=true"],"external":["Fireworks API","Postgres (raw_emails, email_classifications, extracted_fields, review_queue)"],"routes":[],"tables":["email_classifications","extracted_fields","raw_emails","review_queue"],"other_from":[],"buckets":[],"rpcs":[],"envs":["FIREWORKS_API_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.fireworks.ai","esm.sh"],"files":1,"lines":171,"version":34,"verify_jwt":true,"updated":"2026-07-23","source":"supabase/functions/process-email-ai/index.ts"},{"slug":"sendgrid","family":"comms","verdict":"desativar","risk":"critico","summary":"Serviço SendGrid autónomo com 15 rotas (send, bulk, templates). Não usa BD e não verifica auth; duplica 14 rotas sendgrid/* do user-api-test. É chamado por HTTP pela user-api-v1-5 para OTP, welcome e reset de password.","rationale":"Proteger ou desativar já a exposição pública: qualquer chamador envia emails arbitrários. NÃO apagar de imediato: a user-api-v1-5 delega-lhe os emails de autenticação sem credenciais. Primeiro autenticar o endpoint e migrar esse cliente; só depois retirar.","triggers":["Público atual — sem auth","user-api-v1-5 (HTTP interno, sem auth)"],"external":["SendGrid API"],"routes":["status","health","send","send-real","otp","estimate","invoice","proposal","welcome","reset-password","confirm","notification","simple","contact","bulk"],"tables":[],"other_from":[],"buckets":[],"rpcs":[],"envs":["ENVIRONMENT","SENDGRID_API_KEY","SENDGRID_FROM_EMAIL","SENDGRID_FROM_NAME","SENDGRID_SEND_SIMPLE","SENDGRID_TEMPLATE_CONFIRM","SENDGRID_TEMPLATE_CONTACT","SENDGRID_TEMPLATE_CONTACT_CONFIRMATION","SENDGRID_TEMPLATE_ESTIMATE","SENDGRID_TEMPLATE_INVOICE","SENDGRID_TEMPLATE_NOTIFICATION","SENDGRID_TEMPLATE_OTP","SENDGRID_TEMPLATE_PROPOSAL","SENDGRID_TEMPLATE_RESET_PASSWORD","SENDGRID_TEMPLATE_WELCOME"],"hosts":["api.sendgrid.com","app.constil.com","constil.com","deno.land"],"files":1,"lines":1486,"version":32,"verify_jwt":false,"updated":"2026-09-08","source":"supabase/functions/sendgrid/index.ts"},{"slug":"user-api-test","family":"commerce","verdict":"desativar","risk":"critico","summary":"Cópia antiga do monólito comercial (41 rotas); inclui endpoints sendgrid/* marcados como PÚBLICOS antes da fronteira de autenticação. Duplica user-api com divergências.","rationale":"Desativar já a exposição pública (sendgrid/*) ou a função inteira. É a versão mais antiga da API, tem menos rotas recentes e contém um relay de email aberto; só remover de todo após redirecionar eventuais clientes.","triggers":["App/Backoffice","Público — sendgrid/* sem login"],"external":["Supabase Auth","Stripe","SendGrid"],"routes":["packages","register","login","send-signup-otp","forgot-password","verify-otp","reset-password","google","auth/google","sendgrid/health","sendgrid/status","sendgrid/send","sendgrid/send-real","sendgrid/otp","sendgrid/estimate","sendgrid/invoice","sendgrid/proposal","sendgrid/welcome","sendgrid/reset-password","sendgrid/confirm","sendgrid/notification","sendgrid/simple","sendgrid/bulk","credits","get_profile","list_invoices","create-checkout","verify-payment","validate-coupon","wallet","subscription","start-free","check-free-eligibility","start-trial","verify-trial","template-access","credit-config","consume-credit","invoice-generated","template/send-invoice","template/send-estimate"],"tables":["audit_logs","commissions","coupons","credit_action_config","credit_packages","credit_transactions","global_settings","invoices","manager_influencers","password_reset_otps","payment_transactions","profiles","rate_limits","sales","sessions","subscriptions","user_attributions","user_credit_wallets","user_credits"],"other_from":[],"buckets":[],"rpcs":[],"envs":["ENVIRONMENT","SENDGRID_API_KEY","SENDGRID_FROM_EMAIL","SENDGRID_FROM_NAME","SENDGRID_SEND_SIMPLE","SENDGRID_TEMPLATE_CONFIRM","SENDGRID_TEMPLATE_ESTIMATE","SENDGRID_TEMPLATE_INVOICE","SENDGRID_TEMPLATE_NOTIFICATION","SENDGRID_TEMPLATE_OTP","SENDGRID_TEMPLATE_PROPOSAL","SENDGRID_TEMPLATE_RESET_PASSWORD","SENDGRID_TEMPLATE_WELCOME","STRIPE_SECRET_KEY","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["api.sendgrid.com","app.constil.com","constil.com","esm.sh"],"files":1,"lines":3556,"version":45,"verify_jwt":false,"updated":"2026-08-15","source":"supabase/functions/user-api-test/index.ts"},{"slug":"user-api-v1-5","family":"commerce","verdict":"validar","risk":"medio","summary":"Reescrita modular em 43 ficheiros: 25 rotas ativas (auth, pagamentos, créditos, trials, stripe-webhook). Importa _lib/types.ts em 23 ficheiros (o ficheiro não existe), não cobre 7 rotas de email do user-api e chama a função sendgrid por HTTP para OTP, welcome e reset.","rationale":"Não é a API principal atual (v40, 02/10/2026) e ainda não tem paridade. O bundle remoto ACTIVE pode funcionar porque import type é apagado na transpilação; testar. Decidir: completar (criar types.ts + portar as 7 rotas + autenticar cliente sendgrid) ou arquivar. Não apagar enquanto o frontend puder chamar rotas exclusivas como start-free.","triggers":["App/Backoffice","Stripe webhook (/stripe-webhook)"],"external":["Supabase Auth","Stripe","Função sendgrid (HTTP interno)","ip-api.com"],"routes":["GET /packages","POST /register","POST /login","POST /google","POST /auth/google","POST /send-signup-otp","POST /verify-otp","POST /forgot-password","POST /reset-password","POST /stripe-webhook","GET /credits","GET /get_profile","GET /list_invoices","GET /wallet","GET /subscription","GET /credit-config","GET /template-access","GET /check-free-eligibility","POST /create-checkout","POST /verify-payment","POST /validate-coupon","POST /consume-credit","POST /start-free","POST /start-trial","POST /verify-trial"],"tables":["audit_logs","commissions","coupons","credit_action_config","credit_packages","credit_transactions","global_settings","invoices","manager_influencers","password_reset_otps","payment_transactions","profiles","rate_limits","sales","security_alerts","sessions","subscriptions","user_attributions","user_credit_wallets","user_credits","user_sessions_audit"],"other_from":[],"buckets":[],"rpcs":["check_rate_limit"],"envs":["ENVIRONMENT","SENDGRID_API_KEY","SENDGRID_FROM_EMAIL","SENDGRID_FROM_NAME","SENDGRID_TEMPLATE_CONFIRM","SENDGRID_TEMPLATE_ESTIMATE","SENDGRID_TEMPLATE_INVOICE","SENDGRID_TEMPLATE_NOTIFICATION","SENDGRID_TEMPLATE_OTP","SENDGRID_TEMPLATE_PROPOSAL","SENDGRID_TEMPLATE_RESET_PASSWORD","SENDGRID_TEMPLATE_SIMPLE","SENDGRID_TEMPLATE_WELCOME","STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["constil.com","esm.sh","ip-api.com"],"files":43,"lines":3904,"version":40,"verify_jwt":false,"updated":"2026-10-02","source":"supabase/functions/user-api-v1-5/index.ts"},{"slug":"stripe-webhook","family":"billing","verdict":"desativar","risk":"critico","summary":"Processa invoice.paid/subscription.deleted/payment_failed e concede créditos/subscrições/comissões. Sem STRIPE_WEBHOOK_SECRET salta a verificação e aceita JSON arbitrário.","rationale":"Desativar já ou confirmar que o secret é configurado antes de qualquer uso. O remoto não tem STRIPE_WEBHOOK_SECRET e verify_jwt=false; o código aceita eventos forjados. O handler v1-5 exige assinatura e pode ser o substituto.","triggers":["Stripe webhook (verify_jwt=false)"],"external":["Stripe API","Postgres"],"routes":[],"tables":["commissions","credit_packages","credit_transactions","global_settings","manager_influencers","payment_transactions","sales","subscriptions","user_attributions","user_credit_wallets","user_credits"],"other_from":[],"buckets":[],"rpcs":[],"envs":["STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":281,"version":46,"verify_jwt":false,"updated":"2026-04-24","source":"supabase/functions/stripe-webhook/index.ts"},{"slug":"create-stripe-checkout","family":"billing","verdict":"consolidar","risk":"","summary":"Checkout Stripe legado: lê pacote/cupão/atribuição, cria sessão e payment_transactions pendentes; sobrepõe-se a user-api /create-checkout e ao handler v1-5.","rationale":"Duplicado do fluxo principal. Confirmar no frontend qual endpoint é chamado; migrar para user-api e retirar.","triggers":["App/Backoffice — bearer"],"external":["Stripe API","Postgres"],"routes":[],"tables":["coupons","credit_packages","manager_influencers","payment_transactions"],"other_from":[],"buckets":[],"rpcs":[],"envs":["STRIPE_SECRET_KEY","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["deno.land","esm.sh","id-preview--f720849a-f1cc-4f49-9c29-637e310cfbbe.lovable.app"],"files":1,"lines":171,"version":46,"verify_jwt":true,"updated":"2026-04-24","source":"supabase/functions/create-stripe-checkout/index.ts"},{"slug":"verify-stripe-payment","family":"billing","verdict":"consolidar","risk":"","summary":"Confirma a sessão Stripe paga e provisiona créditos/subscrição/atribuição/comissões; duplica o efeito do webhook e de user-api /verify-payment.","rationale":"Duplicado do fluxo principal. Migrar chamadores e remover após garantir que a idempotência é equivalente e que o webhook já cobre todos os casos.","triggers":["App/Backoffice — bearer"],"external":["Stripe API","Postgres"],"routes":[],"tables":["commissions","coupons","credit_packages","credit_transactions","global_settings","payment_transactions","sales","subscriptions","user_attributions","user_credit_wallets","user_credits"],"other_from":[],"buckets":[],"rpcs":[],"envs":["STRIPE_SECRET_KEY","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["deno.land","esm.sh"],"files":1,"lines":262,"version":46,"verify_jwt":true,"updated":"2026-04-24","source":"supabase/functions/verify-stripe-payment/index.ts"},{"slug":"stripe-connect","family":"billing","verdict":"manter","risk":"","summary":"Onboarding Stripe Connect para influencers: cria conta, gera account link, verifica onboarding e login link; atualiza profiles.stripe_*.","rationale":"Funcionalidade única de payout/onboarding. Não está replicado noutra função; manter.","triggers":["App/Backoffice — bearer/verify_jwt"],"external":["Stripe Connect","Postgres (profiles)"],"routes":[],"tables":["profiles"],"other_from":[],"buckets":[],"rpcs":[],"envs":["STRIPE_SECRET_KEY","SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["deno.land","esm.sh","id-preview--f720849a-f1cc-4f49-9c29-637e310cfbbe.lovable.app"],"files":1,"lines":137,"version":46,"verify_jwt":true,"updated":"2026-04-24","source":"supabase/functions/stripe-connect/index.ts"},{"slug":"expire-trials","family":"billing","verdict":"manter","risk":"baixo","summary":"Job periódico: marca subscriptions de trial expiradas como inativas/expired.","rationale":"Job único de expiração. O verify_jwt=true não verifica papel de admin; qualquer portador de um JWT válido do projeto pode acioná-lo. Proteger por segredo de cron ou restringir, mas não descartar.","triggers":["Cron — verify_jwt=true sem checagem de role"],"external":["Postgres (subscriptions)"],"routes":[],"tables":["subscriptions"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":71,"version":46,"verify_jwt":true,"updated":"2026-04-24","source":"supabase/functions/expire-trials/index.ts"},{"slug":"unlock-commissions","family":"billing","verdict":"manter","risk":"baixo","summary":"Job periódico: passa commissions locked → unlocked quando unlock_date já passou.","rationale":"Job único de libertação de comissões. Tal como expire-trials, só tem verify_jwt=true; proteger o gatilho, mas manter a lógica.","triggers":["Cron — verify_jwt=true sem checagem de role"],"external":["Postgres (commissions)"],"routes":[],"tables":["commissions"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":45,"version":46,"verify_jwt":false,"updated":"2026-04-24","source":"supabase/functions/unlock-commissions/index.ts"},{"slug":"create-user","family":"admin","verdict":"manter","risk":"","summary":"Admin/manager cria utilizador via Supabase Auth Admin, define user_roles e relação manager_influencers; verifica has_role.","rationale":"Utilitário administrativo atual, com controlo de papel. Necessário enquanto o backoffice permitir criação de utilizadores.","triggers":["App/Backoffice — admin/manager"],"external":["Supabase Auth Admin","Postgres (user_roles, manager_influencers)"],"routes":[],"tables":["manager_influencers","user_roles"],"other_from":[],"buckets":[],"rpcs":["has_role"],"envs":["SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":125,"version":46,"verify_jwt":false,"updated":"2026-04-24","source":"supabase/functions/create-user/index.ts"},{"slug":"admin-reset-password","family":"admin","verdict":"manter","risk":"","summary":"Admin redefine a password de outro utilizador via Auth Admin; valida has_role('admin').","rationale":"Utilitário administrativo com verificação de admin. Mantém-se enquanto existir backoffice de administração.","triggers":["App/Backoffice — admin"],"external":["Supabase Auth Admin","Postgres (profiles, has_role)"],"routes":[],"tables":["profiles"],"other_from":[],"buckets":[],"rpcs":["has_role"],"envs":["SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":99,"version":46,"verify_jwt":true,"updated":"2026-04-24","source":"supabase/functions/admin-reset-password/index.ts"},{"slug":"promote-to-admin","family":"admin","verdict":"desativar","risk":"critico","summary":"Qualquer utilizador autenticado promove-se a si próprio a admin: o user_id vem do token e não existe verificação de papel. Em conjunto com reveal-service-key dá acesso à service role key.","rationale":"Desativar já e remover. Não há chamada legítima de utilizador normal para esta operação.","triggers":["Qualquer sessão autenticada"],"external":["Postgres (user_roles)"],"routes":[],"tables":["user_roles"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":77,"version":46,"verify_jwt":false,"updated":"2026-04-24","source":"supabase/functions/promote-to-admin/index.ts"},{"slug":"reveal-service-key","family":"admin","verdict":"desativar","risk":"critico","summary":"Devolve SUPABASE_SERVICE_ROLE_KEY ao chamador se has_role(admin). Combinado com promote-to-admin, qualquer utilizador autenticado consegue obter a chave de serviço.","rationale":"Desativar imediatamente, remover e rodar a service role key. Um segredo de ambiente nunca deve ser devolvido por HTTP.","triggers":["Admin via app"],"external":["Postgres (has_role)","Variável de ambiente SUPABASE_SERVICE_ROLE_KEY"],"routes":[],"tables":[],"other_from":[],"buckets":[],"rpcs":["has_role"],"envs":["SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":65,"version":46,"verify_jwt":true,"updated":"2026-04-24","source":"supabase/functions/reveal-service-key/index.ts"},{"slug":"submit-support-query","family":"crm","verdict":"manter","risk":"","summary":"Insere pedido de suporte em support_queries; valida email e campos.","rationale":"Tabela e fluxo próprios de suporte; não há duplicado direto no código. Confirmar apenas se o frontend ainda o chama.","triggers":["App/Backoffice — verify_jwt=true"],"external":["Postgres (support_queries)"],"routes":[],"tables":["support_queries"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":101,"version":46,"verify_jwt":true,"updated":"2026-04-24","source":"supabase/functions/submit-support-query/index.ts"},{"slug":"send-email","family":"comms","verdict":"desativar","risk":"alto","summary":"Endpoint mínimo de teste: aceita toEmail e envia um email fixo por SendGrid; sem auth e com remetente Gmail pessoal hardcoded.","rationale":"Sem utilidade de produto identificada; remover/desativar. O remetente pessoal e o conteúdo fixo também indicam resíduo de desenvolvimento.","triggers":["Público atual — sem auth"],"external":["SendGrid API"],"routes":[],"tables":[],"other_from":[],"buckets":[],"rpcs":[],"envs":["SENDGRID_API_KEY"],"hosts":["api.sendgrid.com","deno.land"],"files":1,"lines":56,"version":36,"verify_jwt":false,"updated":"2026-07-06","source":"supabase/functions/send-email/index.ts"},{"slug":"mock-stripe","family":"billing","verdict":"desativar","risk":"critico","summary":"Simulador Stripe exposto: qualquer utilizador autenticado cria um payment_intent, confirma-o e recebe créditos sem pagamento; os endpoints webhook/eventos também estão abertos.","rationale":"Desativar já. O extrutura.md já dizia para desativar em produção; continua ACTIVE. É o caminho mais direto para obter créditos sem pagar.","triggers":["App/Backoffice — bearer"],"external":["Postgres (pagamentos, créditos, comissões)"],"routes":[],"tables":["commissions","coupons","credit_packages","credit_transactions","global_settings","manager_influencers","mock_stripe_events","payment_transactions","sales","subscriptions","user_attributions","user_credit_wallets","user_credits"],"other_from":[],"buckets":[],"rpcs":[],"envs":["SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_URL"],"hosts":["esm.sh"],"files":1,"lines":468,"version":46,"verify_jwt":false,"updated":"2026-04-24","source":"supabase/functions/mock-stripe/index.ts"}],"map":{"nodes":[{"id":"ui","label":"App, backoffice & cliente","sub":"Frontend fora deste repositório","group":"entrada","x":30,"y":90,"w":185,"h":74},{"id":"cron","label":"Cron / agendadores","sub":"Configuração não versionada","group":"entrada","x":30,"y":560,"w":185,"h":74},{"id":"cluster-commerce","label":"Núcleo comercial","sub":"user-api · v1-5 · user-api-test","group":"funcao","x":265,"y":86,"w":240,"h":108,"members":["user-api","user-api-v1-5","user-api-test"]},{"id":"cluster-billing","label":"Pagamentos & comissões","sub":"Stripe, trials, payouts, mock","group":"funcao","x":265,"y":300,"w":240,"h":108,"members":["create-stripe-checkout","verify-stripe-payment","stripe-webhook","stripe-connect","mock-stripe","expire-trials","unlock-commissions"]},{"id":"cluster-admin","label":"Administração","sub":"Contas, papéis & segredos","group":"funcao","x":265,"y":790,"w":240,"h":108,"members":["create-user","admin-reset-password","promote-to-admin","reveal-service-key"]},{"id":"cluster-docs","label":"Documentos & IA","sub":"Assinatura, blueprint, chat, remodel","group":"funcao","x":600,"y":68,"w":270,"h":160,"members":["ai-chat","estimate-esign","process-estimate-followups","blueprint-estimate","constil-remodel","process-email-ai"]},{"id":"cluster-comms","label":"Email & eventos","sub":"SendGrid, inbound, Nylas legado","group":"funcao","x":600,"y":360,"w":270,"h":108,"members":["sendgrid","sendgrid-inbound","sendgrid-webhook","nylas-webhook","send-email"]},{"id":"cluster-crm","label":"CRM, leads & suporte","sub":"Formulários, GHL, Meta, apoio","group":"funcao","x":600,"y":700,"w":270,"h":150,"members":["contact-form","contact-form-1","ghl-webhook","sync-contact-to-ghl","retry-pending-ghl-sync","reconcile-ghl-contacts","meta-capi","submit-support-query"]},{"id":"db","label":"Supabase Postgres","sub":"87 tabelas · 44 RPCs · RLS","group":"dados","x":980,"y":95,"w":230,"h":78},{"id":"storage","label":"Supabase Storage","sub":"estimate-documents · remodel-studio-assets","group":"dados","x":980,"y":245,"w":230,"h":78},{"id":"auth","label":"Supabase Auth","sub":"users, JWT, Admin API","group":"dados","x":980,"y":395,"w":230,"h":78},{"id":"s3","label":"AWS S3","sub":"uploads de plantas (presigned)","group":"dados","x":980,"y":545,"w":230,"h":78},{"id":"stripe","label":"Stripe","sub":"Checkout · Billing · Connect","group":"externo","x":1280,"y":55,"w":255,"h":70},{"id":"sendgrid","label":"SendGrid","sub":"mail/send · Event Webhook · Inbound Parse","group":"externo","x":1280,"y":230,"w":255,"h":80},{"id":"nylas","label":"Nylas","sub":"legado declarado retirado","group":"externo","x":1280,"y":395,"w":255,"h":70},{"id":"imap","label":"IMAP","sub":"FOLLOWUP_IMAP_USER (marketing@…)","group":"externo","x":1280,"y":515,"w":255,"h":74},{"id":"ghl","label":"GoHighLevel","sub":"webhook hardcoded · API contacts","group":"externo","x":1280,"y":635,"w":255,"h":74},{"id":"meta","label":"Meta Graph","sub":"Conversions API","group":"externo","x":1280,"y":755,"w":255,"h":70},{"id":"ai","label":"Fireworks · OpenAI · Apify","sub":"modelos e dados de fornecedores","group":"externo","x":1280,"y":870,"w":255,"h":70},{"id":"fastapi","label":"Worker FastAPI","sub":"orçamento de plantas","group":"externo","x":1280,"y":985,"w":255,"h":70}],"edges":[{"from":"ui","to":"cluster-commerce","kind":"http","label":"login, pacotes, créditos, faturas"},{"from":"ui","to":"cluster-docs","kind":"http","label":"chat, assinatura, blueprint, remodel"},{"from":"ui","to":"cluster-billing","kind":"http","label":"checkout / rotas legadas"},{"from":"ui","to":"cluster-crm","kind":"http","label":"formulários, leads, apoio"},{"from":"ui","to":"cluster-admin","kind":"http","label":"gestão de utilizadores"},{"from":"ui","to":"cluster-comms","kind":"http","label":"templates legados e send-email"},{"from":"cron","to":"cluster-billing","kind":"cron","label":"trials expirados, comissões"},{"from":"cron","to":"cluster-docs","kind":"cron","label":"follow-ups, email AI"},{"from":"cron","to":"cluster-crm","kind":"cron","label":"reconcile / retry GHL"},{"from":"cluster-commerce","to":"cluster-billing","kind":"internal","label":"pagamentos no monólito"},{"from":"cluster-commerce","to":"db","kind":"sql","label":"tabelas & RPCs"},{"from":"cluster-commerce","to":"auth","kind":"api","label":"getClaims, login, admin"},{"from":"cluster-commerce","to":"stripe","kind":"api","label":"checkout & billing"},{"from":"cluster-commerce","to":"sendgrid","kind":"api","label":"OTP, faturas, propostas"},{"from":"cluster-commerce","to":"storage","kind":"storage","label":"PDFs e documentos"},{"from":"cluster-commerce","to":"cluster-comms","kind":"http","label":"v1-5 → sendgrid (OTP, reset, welcome)"},{"from":"cluster-comms","to":"cluster-docs","kind":"http","label":"nylas-webhook → process-email-ai"},{"from":"cluster-docs","to":"db","kind":"sql","label":"estados, RPCs atómicos"},{"from":"cluster-docs","to":"storage","kind":"storage","label":"PDFs & remodel assets"},{"from":"cluster-docs","to":"s3","kind":"storage","label":"upload de plantas"},{"from":"cluster-docs","to":"sendgrid","kind":"api","label":"envio e notificações"},{"from":"cluster-docs","to":"ai","kind":"api","label":"chat, imagem, fornecedores"},{"from":"cluster-docs","to":"fastapi","kind":"api","label":"dispatch /estimate"},{"from":"cluster-docs","to":"imap","kind":"api","label":"pull de respostas"},{"from":"cluster-comms","to":"db","kind":"sql","label":"eventos, inbound, follow-ups"},{"from":"cluster-comms","to":"sendgrid","kind":"api","label":"envio & estado"},{"from":"cluster-comms","to":"nylas","kind":"api","label":"fetch de mensagens (legado)"},{"from":"cluster-billing","to":"db","kind":"sql","label":"transações, créditos, comissões"},{"from":"cluster-billing","to":"stripe","kind":"api","label":"Checkout, Connect, eventos"},{"from":"cluster-crm","to":"db","kind":"sql","label":"leads, GHL, CAPI"},{"from":"cluster-crm","to":"sendgrid","kind":"api","label":"alertas de leads"},{"from":"cluster-crm","to":"ghl","kind":"api","label":"contactos & sync"},{"from":"cluster-crm","to":"meta","kind":"api","label":"eventos CAPI"},{"from":"cluster-admin","to":"db","kind":"sql","label":"user_roles, profiles"},{"from":"cluster-admin","to":"auth","kind":"api","label":"Auth Admin API"},{"from":"stripe","to":"cluster-billing","kind":"webhook","label":"eventos Stripe"},{"from":"stripe","to":"cluster-commerce","kind":"webhook","label":"webhook v1-5"},{"from":"sendgrid","to":"cluster-comms","kind":"webhook","label":"Event Webhook + Inbound Parse"},{"from":"nylas","to":"cluster-comms","kind":"webhook","label":"message.created (legado)"},{"from":"ghl","to":"cluster-crm","kind":"webhook","label":"contact.create/update"},{"from":"db","to":"cluster-crm","kind":"webhook","label":"Database Webhook contact_messages"}]},"flows":[{"id":"conta","title":"Acesso, sessão e conta","summary":"Como um utilizador entra, mantém sessão e consome o backoffice comercial.","steps":[{"title":"Registo / login","text":"O cliente chama user-api em /register, /login, /google ou /auth/google. O user-api usa Supabase Auth e envia OTP/ boas-vindas por SendGrid.","functions":["user-api"]},{"title":"Sessão e perfil","text":"Rotas protegidas exigem Bearer; o user-api valida com auth.getClaims, aplica rate-limit por userId em rate_limits e lê profiles.","functions":["user-api"]},{"title":"Créditos e documentos","text":"O utilizador consulta /credits, /wallet, /subscription, /get_profile, /list_invoices e /template-access. O user-api lê e escreve no domínio comercial e financeiro.","functions":["user-api"]},{"title":"Variantes concorrentes","text":"user-api-v1-5 e user-api-test repetem parte deste contrato. A v1-5 delega OTP/welcome/reset à função sendgrid por HTTP e não tem as 7 rotas de email do user-api; a user-api-test expõe /sendgrid/* sem autenticação.","functions":["user-api-v1-5","user-api-test","sendgrid"]}],"note":"O user-api é a implementação mais completa e recente. As outras duas são candidatas a consolidação — mas não se apagam sem redirecionar quem as chame."},{"id":"billing","title":"Créditos, checkout e comissões","summary":"Compra de pacotes, ativação de créditos/subscrições e rede de influenciadores.","steps":[{"title":"Escolher pacote e cupão","text":"GET /packages devolve credit_packages ativos. /validate-coupon confirma o cupão e resolve influencer/manager nas tabelas de atribuição.","functions":["user-api"]},{"title":"Criar sessão Stripe","text":"POST /create-checkout (user-api) ou create-stripe-checkout (legado) cria uma Stripe Checkout Session e regista payment_transactions pendente.","functions":["user-api","create-stripe-checkout"]},{"title":"Pagar no Stripe","text":"O cliente é redirecionado para o Stripe Checkout. No regresso, /verify-payment (ou verify-stripe-payment) consulta a sessão e exige payment_status=paid.","functions":["user-api","verify-stripe-payment"]},{"title":"Ativar a compra","text":"A lógica processSuccessfulPayment grava subscriptions, user_credits, user_credit_wallets, credit_transactions, sales, user_attributions, coupons e commissions. O webhook Stripe executa um caminho equivalente.","functions":["user-api","stripe-webhook","user-api-v1-5"]},{"title":"Manutenção periódica","text":"expire-trials fecha trials vencidos; unlock-commissions liberta comissões após unlock_date; stripe-connect cria a conta Connect do influencer e os links de onboarding.","functions":["expire-trials","unlock-commissions","stripe-connect"]},{"title":"Caminho simulado (perigoso)","text":"mock-stripe: create-payment-intent + confirm-payment dá créditos sem qualquer cobrança. Continua ACTIVE apesar de o extrutura.md mandar desativar.","functions":["mock-stripe"]}],"note":"Existem vários caminhos a provisionar a mesma compra (verify + webhook + legado). Antes de consolidar, confirmar idempotência. O stripe-webhook legado está vulnerável com o secret em falta."},{"id":"blueprint","title":"Orçamento por planta","summary":"Upload de planta, cálculo de créditos atómico e worker de IA.","steps":[{"title":"Upload assinado","text":"A app chama blueprint-estimate com create-upload-url; recebe um URL S3 pré-assinado e envia a planta diretamente para o AWS S3.","functions":["blueprint-estimate"]},{"title":"Arranque atómico","text":"start-estimate valida saldo e chama start_pdf_estimation_atomic. O RPC cria o job, idempotência e ledger de créditos numa transação; é aqui que se evita double-spend.","functions":["blueprint-estimate"]},{"title":"Dispatch para IA","text":"A função chama o worker FastAPI externo com X-Internal-Secret e FASTAPI_URL. O worker processa a planta e o job fica em pdf_jobs.","functions":["blueprint-estimate"]},{"title":"Status e falha","text":"get-job-status lê o estado. Em erro, reconcile/fence-or-cancel e refund_pdf_estimation_atomic protegem o saldo; o ledger fica fora do alcance dos roles públicos.","functions":["blueprint-estimate"]}],"note":"É o fluxo que justifica a migration remota de idempotência/ledger (20261007230000), ausente do histórico local."},{"id":"ai-docs","title":"IA: chat do orçamento e Remodel Studio","summary":"Dois produtos de IA distintos: conversa/aplicação sobre um orçamento existente e geração de design/fornecedores de remodelação.","steps":[{"title":"ai-chat: ler orçamento","text":"O backoffice chama ai-chat com action=chat|apply|history e estimate_page_id. A função valida a posse via ai_estimate_results → ai_estimates e carrega o orçamento.","functions":["ai-chat"]},{"title":"Modelo e aplicação","text":"Para chat, chama a Fireworks API; para apply, aplica a alteração com o RPC merge_estimate_page_fields usando o cliente com o token do utilizador. O histórico fica em ai_estimate_chatbot.","functions":["ai-chat"]},{"title":"Remodel: job assíncrono","text":"constil-remodel exige JWT e despacha analyze/layout/image/suppliers. Usa RPCs remodel_* para rate-limit/claim/heartbeat/complete; os resultados ficam em remodel_* e no Storage remodel-studio-assets.","functions":["constil-remodel"]},{"title":"Provedores externos","text":"O Remodel Studio chama OpenAI (visão/imagem), Apify (dados de fornecedores) e Frankfurter (câmbio). O ai-chat usa Fireworks e os dois núcleos de email/assinatura copiados para a sua pasta.","functions":["constil-remodel","ai-chat"]}],"note":"O ai-chat importa cópias locais de emailAutomationCore e estimateSigningCore. Uma correção nesses núcleos tem de ser replicada em user-api, estimate-esign, process-estimate-followups, ai-chat e sendgrid-*. Nada disto é descartável sem extrair para _shared."},{"id":"esign","title":"Enviar, assinar e arquivar orçamento","summary":"O fluxo mais recente e interligado: dispatch de email, assinatura eletrónica, PDFs e notificações.","steps":[{"title":"Preparar envio","text":"O owner chama user-api /template/send-estimate (ou ai-chat action=send-email). A função verifica posse/estado, reserva o dispatch com reserve_email_dispatch_atomic e prepara a sessão de assinatura com estimateSigningCore.","functions":["user-api","ai-chat"]},{"title":"Enviar email com link","text":"O PDF e o link são preparados; o envio segue pela API do SendGrid. O message_id e o estado ficam em email_dispatch_logs/estimate_followups. A capability probe /template/send-estimate/capabilities confirma o contrato.","functions":["user-api","ai-chat"]},{"title":"Cliente abre o link","text":"A página pública chama estimate-esign com action=review (e download-sent-pdf). O acesso é feito por token do pedido de assinatura, sem sessão de utilizador.","functions":["estimate-esign"]},{"title":"Assinar e fechar","text":"submit-signature reivindica e completa a submissão via RPCs atómicos; o PDF assinado é guardado no bucket estimate-documents e a notificação ao owner é enfileirada em estimate_owner_notifications.","functions":["estimate-esign"]},{"title":"Pós-assinatura e métricas","text":"O owner usa owner-list-signed/owner-download-signed-pdf/finalize-sent-pdf. process-estimate-followups reenvia notificações pendentes. sendgrid-webhook atualiza o estado de entrega (delivered, bounce, deferred…).","functions":["estimate-esign","process-estimate-followups","sendgrid-webhook"]}],"note":"É o encadeamento mais ativo: user-api, ai-chat, estimate-esign, process-estimate-followups e sendgrid-webhook foram atualizados em 24–23/12/2026. Preservar estes contratos e os RPCs atómicos."},{"id":"followups","title":"Follow-ups, respostas e eventos","summary":"Worker de sequência de emails, deteção de respostas por SendGrid Inbound e/ou IMAP, e webhook de entrega.","steps":[{"title":"Cron chama o worker","text":"process-estimate-followups autentica x-cron-secret/Bearer/service role. Se o gate live não estiver ativo devolve só contagem de due (dry-run).","functions":["process-estimate-followups"]},{"title":"Enviar sequência","text":"O worker reivindica due rows com claim_due_followups_atomic, envia via SendGrid e regista dispatch logs/estado com próximos next_action_at.","functions":["process-estimate-followups"]},{"title":"Resposta por SendGrid Inbound","text":"sendgrid-inbound valida Basic Auth + token assinado no Reply-To, correlaciona reply_token, reivindica o evento e chama record_sendgrid_inbound_reply_atomic (atualiza raw_emails, followup=replied, logs). Hoje devolve 500: faltam 3 secrets e verify_jwt=true.","functions":["sendgrid-inbound"]},{"title":"Fallback por IMAP","text":"O mesmo worker sincroniza a inbox IMAP configurada (FOLLOWUP_IMAP_USER/PASSWORD) para marcar respostas. Sem SENDGRID_INBOUND_DOMAIN/HMAC, resolveEstimateReplyToAddress usa essa inbox como Reply-To.","functions":["process-estimate-followups"]},{"title":"Eventos de entrega","text":"sendgrid-webhook verifica a assinatura ECDSA, faz claim e aplica o evento via apply_sendgrid_event_atomic aos dispatch logs (processed→accepted, delivered, bounce, dropped, etc.).","functions":["sendgrid-webhook"]},{"title":"Caminho Nylas legado","text":"nylas-webhook ainda está ACTIVE: marca follow-ups como replied pelo remetente, insere raw_emails e vai buscar a mensagem à API Nylas. A assinatura inválida é apenas logada (bypass).","functions":["nylas-webhook"]}],"note":"O live sending exige AUTOMATION_LIVE_SENDING_ENABLED=true e os três campos globais na BD (live_sending_enabled, estimate_followups_enabled, inbound_reply_verified). Não sabemos o valor das linhas; a existência dos secrets não basta."},{"id":"email-intel","title":"Email intelligence","summary":"Classificação de emails recebidos e fila de revisão — pipeline mais antigo que o fluxo de follow-up moderno.","steps":[{"title":"Origem dos raw_emails","text":"Hoje raw_emails pode ser alimentado por sendgrid-inbound (via RPC atómico). O caminho antigo era o nylas-webhook. Confirmar quem está a criar linhas em produção.","functions":["sendgrid-inbound","nylas-webhook"]},{"title":"Classificar com IA","text":"O nylas-webhook insere raw_emails e chama process-email-ai por HTTP com a service role key (nylas-webhook/index.ts:196). A função seleciona raw_emails pending_ai, chama Fireworks, extrai campos e cria email_classifications, extracted_fields e review_queue.","functions":["process-email-ai","nylas-webhook"]},{"title":"Rever e agir","text":"Os RPCs approve_review_queue_item / reject_review_queue_item não são chamados por nenhuma Edge Function — só podem ser usados pelo frontend ou estar adormecidos. Existem ainda tabelas tasks e reminder_rules.","functions":["process-email-ai"]}],"note":"O chamador confirmado de process-email-ai é o nylas-webhook. Se o Nylas for desligado, confirmar se sendgrid-inbound/create algum caminho reaciona o processamento; caso contrário o pipeline fica órfão. O nylas-webhook é o candidato forte a desativar pela combinação de legado explícito + bypass de assinatura."},{"id":"crm","title":"Leads, CRM e suporte","summary":"Formulários públicos, sincronização com GoHighLevel e envio de eventos para a Meta.","steps":[{"title":"Formulário público","text":"O site chama contact-form ou contact-form-1. A versão -1 é mais recente, faz validação/ sanitização, insere em contact_messages com service role e envia o alerta de marketing via SendGrid.","functions":["contact-form","contact-form-1"]},{"title":"Lead para GHL","text":"Um Database Webhook (ou invocação manual tipo INSERT) chama sync-contact-to-ghl, que envia o payload a uma URL GHL hardcoded e atualiza ghl_synced/erro/attempts. retry-pending-ghl-sync repete até 5 tentativas.","functions":["sync-contact-to-ghl","retry-pending-ghl-sync"]},{"title":"Contactos nos dois sentidos","text":"GHL → Supabase por ghl-webhook (autenticado com segredo) atualiza ghl_contacts e liga a profiles. Supabase → GHL por reconcile-ghl-contacts consulta a API e cria/atualiza contactos.","functions":["ghl-webhook","reconcile-ghl-contacts"]},{"title":"Meta e suporte","text":"meta-capi recebe eventos (verify_jwt=true), aplica rate-limit em Postgres via RPC e envia para graph.facebook.com. submit-support-query grava pedidos em support_queries.","functions":["meta-capi","submit-support-query"]}],"note":"Nenhum destes caminhos deve ser apagado sem confirmar se o site/CRM ainda o usa. Os secrets GHL, Meta e sendgrid estão presentes, o que sugere integrações ativas."},{"id":"admin","title":"Administração de contas e papéis","summary":"Ferramentas de gestão de utilizadores e segredos — onde estão os riscos mais graves.","steps":[{"title":"Criar utilizador","text":"create-user (admin/manager) chama a Auth Admin API para criar o utilizador, insere user_roles e, quando aplicável, manager_influencers.","functions":["create-user"]},{"title":"Reset de password","text":"admin-reset-password confirma has_role(admin) e chama auth.admin.updateUserById.","functions":["admin-reset-password"]},{"title":"Escalada de privilégios","text":"promote-to-admin lê o userId do token e atualiza o próprio user_roles para admin — sem verificar se o chamador já é admin. Qualquer sessão autenticada chega aqui.","functions":["promote-to-admin"]},{"title":"Exfiltração de service role","text":"reveal-service-key devolve SUPABASE_SERVICE_ROLE_KEY se has_role(admin). Ligado ao passo anterior, qualquer utilizador autenticado obtém a chave de serviço.","functions":["reveal-service-key"]}],"note":"Ação imediata: desativar as duas funções e rodar a service role key. O extrutura.md já dizia para remover promote-to-admin/get-secrets, mas ambas continuam ACTIVE."}],"notDeployed":[{"path":"supabase/functions/auth/","title":"pasta auth/","facts":"9 ficheiros. 7 módulos TS byte a byte iguais aos de auth-api/, index.ts diferente (310 linhas) e files.zip. Não existe no remoto.","action":"Remover do repositório; corrigir deno.json se apontar para lá."},{"path":"supabase/functions/auth-api/","title":"pasta auth-api/","facts":"9 ficheiros. Cópia gémea de auth/ com index.ts de 95 linhas. É o alvo dos tasks start/dev do deno.json, mas não está publicada.","action":"Remover ambos os clones e atualizar deno.json; confirmar que nenhum dev local depende deles."},{"path":"supabase/functions/auth/files.zip","title":"files.zip (duplicado)","facts":"Existe em auth/ e auth-api/, idêntico, com versões antigas dos 7 módulos. Nenhum ficheiro interno coincide com o código atual.","action":"Apagar ambos após remover as pastas."}]}</script>
+<script>(function () {
+  "use strict";
+
+  const DATA = JSON.parse(document.getElementById("arch-data").textContent);
+  const FN = new Map(DATA.functions.map((f) => [f.slug, f]));
+  const FAM = DATA.families;
+  const VERD = DATA.verdicts;
+  const RISK = DATA.risks;
+  const MAPN = new Map(DATA.map.nodes.map((n) => [n.id, n]));
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const esc = (value) =>
+    String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s);
+
+  const state = {
+    tab: "map",
+    family: "all",
+    verdict: "all",
+    query: "",
+    flowIndex: 0,
+    stepIndex: 0,
+    playing: false,
+    playTimer: null,
+    currentFn: null,
+    drawerReturnFocus: null,
+  };
+
+  /* ------------------------------------------------------------ tabs */
+  function activateTab(tab) {
+    if (!["map", "functions", "flows", "decision", "findings"].includes(tab)) tab = "map";
+    $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + tab));
+    $$(".tab").forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    state.tab = tab;
+    if (tab !== "flows" && state.playing) stopPlay();
+    if (tab === "flows") renderFlow();
+    if (tab === "map") {
+      requestAnimationFrame(() => {
+        if (!mapView.moved) fitMap();
+        else applyMapView();
+      });
+    }
+  }
+
+  function goTab(tab) {
+    const h = "#" + tab;
+    if (location.hash === h) activateTab(tab);
+    else location.hash = h;
+  }
+
+  window.addEventListener("hashchange", () => activateTab(location.hash.slice(1) || "map"));
+
+  /* ------------------------------------------------------------ functions view */
+  function familyChipSpan(family, short) {
+    return `<span class="chip fam-${esc(family)}">${esc(short)}</span>`;
+  }
+
+  function riskPill(f) {
+    if (!f.risk) return "";
+    const r = RISK[f.risk];
+    return `<span class="pill ${esc(r.class)}">${esc(r.label)}</span>`;
+  }
+
+  function renderFamilyFilters() {
+    const all = `<button type="button" class="filter-chip ${state.family === "all" ? "active" : ""}" data-family-filter="all">Todas <span class="c">${DATA.functions.length}</span></button>`;
+    const items = DATA.familyOrder.map((key) => {
+      const n = DATA.familyCounts[key];
+      return `<button type="button" class="filter-chip ${state.family === key ? "active" : ""}" data-family-filter="${esc(key)}">${esc(FAM[key].short)} <span class="c">${n}</span></button>`;
+    }).join("");
+    $("#familyFilters").innerHTML = all + items;
+  }
+
+  function renderVerdictOptions() {
+    const sel = $("#verdictFilter");
+    sel.innerHTML =
+      `<option value="all">Todos (${DATA.functions.length})</option>` +
+      DATA.verdictOrder.map((v) => `<option value="${esc(v)}">${esc(VERD[v].label)} (${DATA.verdictCounts[v]})</option>`).join("");
+  }
+
+  function functionSearchBlob(f) {
+    return [
+      f.slug, f.summary, f.rationale, f.family, FAM[f.family].label,
+      f.verdict, VERD[f.verdict].label, ...f.triggers, ...f.external,
+      ...f.tables, ...f.rpcs, ...f.envs, ...f.routes, ...f.hosts,
+      f.risk ? RISK[f.risk].label : "",
+    ].join(" ").toLowerCase();
+  }
+
+  function renderFunctions() {
+    const query = state.query.trim().toLowerCase();
+    const list = DATA.functions.filter((f) => {
+      if (state.family !== "all" && f.family !== state.family) return false;
+      if (state.verdict !== "all" && f.verdict !== state.verdict) return false;
+      if (query && !functionSearchBlob(f).includes(query)) return false;
+      return true;
+    });
+    $("#fnCount").textContent = `${list.length} de ${DATA.functions.length} funções`;
+    if (!list.length) {
+      $("#fnGrid").innerHTML = `<div class="fn-empty"><b>Nenhuma função com estes filtros.</b><br>Tente limpar a pesquisa ou escolher “Todos”.</div>`;
+      return;
+    }
+    $("#fnGrid").innerHTML = list.map((f) => {
+      return `<button type="button" class="fn-card v-${esc(f.verdict)}-border" data-open-fn="${esc(f.slug)}" aria-label="Abrir detalhes de ${esc(f.slug)}">
+        <span class="fn-topline"><span class="fn-name">${esc(f.slug)}</span><span class="pill v-${esc(f.verdict)}">${esc(VERD[f.verdict].label)}</span></span>
+        <span class="chip-row">${familyChipSpan(f.family, FAM[f.family].short)}${riskPill(f)}<span class="chip mono">v${esc(f.version)} · ${esc(f.updated)}</span><span class="chip mono">verify_jwt ${f.verify_jwt ? "true" : "false"}</span></span>
+        <span class="fn-summary clamp">${esc(f.summary)}</span>
+        <span class="fn-foot"><span><b>${f.tables.length}</b> tabelas</span><span><b>${f.rpcs.length}</b> RPCs</span><span><b>${f.files}</b> ficheiros</span><span><b>${f.lines.toLocaleString("pt-PT")}</b> linhas</span></span>
+      </button>`;
+    }).join("");
+  }
+
+  /* ------------------------------------------------------------ drawer */
+  const DETAIL_BOX_CLASS = {
+    manter: "keep",
+    desativar: "off",
+    corrigir: "fix",
+    consolidar: "consolidate",
+    validar: "validate",
+  };
+
+  function detailHTML(f) {
+    const fam = FAM[f.family];
+    const v = VERD[f.verdict];
+    const routes = f.routes.length
+      ? `<div class="route-list">${f.routes.map((r) => `<span class="chip mono">${esc(r)}</span>`).join("")}</div>`
+      : `<p>Não há tabela de rotas neste ficheiro: é um <b>entrypoint único</b>; os métodos e o payload são decididos no handler.</p>`;
+    const tables = f.tables.length
+      ? `<div class="chip-row">${f.tables.map((t) => `<span class="chip mono">${esc(t)}</span>`).join("")}</div>`
+      : `<p>Nenhuma referência direta <code>.from()</code> a tabelas.</p>`;
+    const rpcs = f.rpcs.length
+      ? `<h4 style="margin-top:18px">RPCs chamadas (${f.rpcs.length})</h4><div class="chip-row">${f.rpcs.map((r) => `<span class="chip mono">${esc(r)}</span>`).join("")}</div>`
+      : "";
+    const buckets = f.buckets.length
+      ? `<h4 style="margin-top:18px">Buckets de Storage</h4><div class="chip-row">${f.buckets.map((b) => `<span class="chip mono">${esc(b)}</span>`).join("")}</div>`
+      : "";
+    const infraHosts = f.hosts.filter((h) => !["esm.sh", "deno.land", "localhost", "127.0.0.1", "app.constil.com", "constil.com", "www.constil.com"].includes(h) && !h.endsWith("lovable.app"));
+    return `<p class="eyebrow" style="margin-bottom:8px">${esc(fam.label)} · ficha da função</p>
+      <h2 id="drawerTitle">${esc(f.slug)}</h2>
+      <div class="drawer-badges">
+        <span class="pill v-${esc(f.verdict)}">${esc(v.label)}</span>
+        ${riskPill(f)}
+        ${familyChipSpan(f.family, fam.short)}
+        <span class="chip mono">v${esc(f.version)} · ${esc(f.updated)}</span>
+        <span class="chip mono">verify_jwt ${f.verify_jwt ? "true" : "false"}</span>
+      </div>
+      <p class="summary">${esc(f.summary)}</p>
+      <div class="fn-stats">
+        <div class="fn-stat"><div class="v">${f.tables.length}</div><div class="l">tabelas</div></div>
+        <div class="fn-stat"><div class="v">${f.rpcs.length}</div><div class="l">RPCs</div></div>
+        <div class="fn-stat"><div class="v">${f.files}</div><div class="l">ficheiros</div></div>
+        <div class="fn-stat"><div class="v">${f.lines.toLocaleString("pt-PT")}</div><div class="l">linhas</div></div>
+      </div>
+      <div class="detail-section">
+        <h4>Decisão</h4>
+        <div class="decision-box ${DETAIL_BOX_CLASS[f.verdict] || ""}">${esc(f.rationale)}</div>
+      </div>
+      <div class="detail-section">
+        <h4>Quem chama / como é acionado</h4>
+        <ul class="list-clean">${f.triggers.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+      </div>
+      <div class="detail-section">
+        <h4>Depende de</h4>
+        <div class="chip-row">${f.external.map((t) => `<span class="chip">${esc(t)}</span>`).join("") || "<span class='muted'>—</span>"}</div>
+      </div>
+      <div class="detail-section">
+        <h4>Rotas / ações expostas ${f.routes.length ? "(" + f.routes.length + ")" : ""}</h4>
+        ${routes}
+      </div>
+      <div class="detail-section">
+        <h4>Tabelas referenciadas no código (${f.tables.length})</h4>
+        ${tables}
+        ${rpcs}
+        ${buckets}
+        <p class="fineprint" style="margin-top:10px">Referências estáticas a <code>.from()</code>/<code>.rpc()</code>. Acesso pode existir também dentro de RPCs SQL não visível aqui.</p>
+      </div>
+      <div class="detail-section">
+        <details>
+          <summary>Variáveis de ambiente lidas no código (${f.envs.length})</summary>
+          <div class="chip-row">${f.envs.map((e) => `<span class="chip mono">${esc(e)}</span>`).join("") || "<span class='muted'>Nenhuma (fora das automáticas do runtime)</span>"}</div>
+        </details>
+        <details>
+          <summary>Hosts literais no código (${infraHosts.length})</summary>
+          <div class="chip-row">${infraHosts.map((h) => `<span class="chip mono">${esc(h)}</span>`).join("") || "<span class='muted'>Só imports/origens conhecidos</span>"}</div>
+        </details>
+      </div>
+      <div class="detail-section">
+        <div class="chip-row">
+          <button type="button" class="btn dark" data-goto-node="cluster-${esc(f.family)}">Ver no mapa</button>
+          <span class="fineprint" style="margin:0">Código: <code>${esc(f.source)}</code></span>
+        </div>
+      </div>`;
+  }
+
+  function openDetail(slug) {
+    const f = FN.get(slug);
+    if (!f) return;
+    state.currentFn = slug;
+    state.drawerReturnFocus = document.activeElement;
+    $("#drawerBody").innerHTML = detailHTML(f);
+    $("#drawer").classList.add("open");
+    $("#drawer").setAttribute("aria-hidden", "false");
+    $("#drawerBackdrop").classList.add("open");
+    document.body.classList.add("drawer-open");
+    $("#drawer").scrollTop = 0;
+    requestAnimationFrame(() => { const c = $("#drawerClose"); if (c) c.focus(); });
+  }
+
+  function closeDetail() {
+    if (!state.currentFn) return;
+    state.currentFn = null;
+    $("#drawer").classList.remove("open");
+    $("#drawer").setAttribute("aria-hidden", "true");
+    $("#drawerBackdrop").classList.remove("open");
+    document.body.classList.remove("drawer-open");
+    if (state.drawerReturnFocus && typeof state.drawerReturnFocus.focus === "function") {
+      try { state.drawerReturnFocus.focus(); } catch (_) {}
+    }
+  }
+
+  /* ------------------------------------------------------------ map */
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const KIND_COLOR = { http: "#477494", api: "#167b70", sql: "#755ab1", storage: "#9c763a", webhook: "#b36826", cron: "#8d5f31", internal: "#7e8b91" };
+  const KIND_LABEL = { http: "HTTP / app", api: "API externa", sql: "SQL / RPC", storage: "Storage", webhook: "Webhook", cron: "Cron / job", internal: "Relação interna" };
+  const ENTRY_GROUP = { entrada: "Entrada", funcao: "Função", dados: "Dados", externo: "Externo" };
+  const mapView = { k: 1, tx: 0, ty: 0, moved: false, selected: null };
+  let edgeEls = [];
+  let nodeEls = new Map();
+  let dragState = null;
+
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+    return el;
+  }
+
+  function nodeCenter(n) { return { x: n.x + n.w / 2, y: n.y + n.h / 2 }; }
+
+  function boundaryPoint(n, toward) {
+    const c = nodeCenter(n);
+    let dx = toward.x - c.x, dy = toward.y - c.y;
+    if (!dx && !dy) return c;
+    const sx = n.w / 2 / Math.abs(dx);
+    const sy = n.h / 2 / Math.abs(dy);
+    const s = Math.min(sx, sy);
+    return { x: c.x + dx * s, y: c.y + dy * s };
+  }
+
+  function buildMap() {
+    const nodesHtml = DATA.map.nodes.map((n) => {
+      const fclass = n.id.startsWith("cluster-") ? "fam-" + n.id.slice("cluster-".length) : "";
+      const crit = n.members ? n.members.filter((s) => (FN.get(s) || {}).risk === "critico").length : 0;
+      return `<button type="button" class="map-node group-${esc(n.group)} ${esc(fclass)}" data-map-node="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px" aria-label="${esc(n.label + " — " + n.sub)}">
+        <span class="n-label">${esc(n.label)}</span><span class="n-sub">${esc(n.sub)}</span>
+        ${n.members ? `<span class="n-count">${n.members.length}</span>` : ""}
+        ${crit ? `<span class="n-risk" title="${crit} função(ões) com risco crítico">! ${crit}</span>` : ""}
+      </button>`;
+    }).join("");
+    $("#mapNodes").innerHTML = nodesHtml;
+    nodeEls = new Map($$(".map-node").map((el) => [el.dataset.mapNode, el]));
+
+    const svg = $("#mapEdges");
+    svg.innerHTML = "";
+    const defs = svgEl("defs");
+    Object.entries(KIND_COLOR).forEach(([kind, color]) => {
+      const marker = svgEl("marker", { id: "arrow-" + kind, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" });
+      marker.appendChild(svgEl("path", { d: "M 0 0 L 10 5 L 0 10 Z", fill: color }));
+      defs.appendChild(marker);
+    });
+    svg.appendChild(defs);
+    const pairCount = {};
+    DATA.map.edges.forEach((e) => {
+      const key = [e.from, e.to].sort().join("|");
+      pairCount[key] = (pairCount[key] || 0) + 1;
+    });
+    edgeEls = [];
+    DATA.map.edges.forEach((e) => {
+      const a = MAPN.get(e.from), b = MAPN.get(e.to);
+      if (!a || !b) return;
+      const ca = nodeCenter(a), cb = nodeCenter(b);
+      const p0 = boundaryPoint(a, cb), p1 = boundaryPoint(b, ca);
+      const dx = cb.x - ca.x, dy = cb.y - ca.y, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const key = [e.from, e.to].sort().join("|");
+      const bend = pairCount[key] > 1 ? 24 : 0;
+      const cx = (p0.x + p1.x) / 2 + nx * bend, cy = (p0.y + p1.y) / 2 + ny * bend;
+      const d = `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+      const path = svgEl("path", { d, class: "edge-path kind-" + e.kind, "marker-end": "url(#arrow-" + e.kind + ")" });
+      const title = svgEl("title");
+      title.textContent = `${a.label} → ${b.label}: ${e.label}`;
+      path.appendChild(title);
+      svg.appendChild(path);
+      const label = svgEl("text", {
+        x: (0.25 * p0.x + 0.5 * cx + 0.25 * p1.x).toFixed(1),
+        y: (0.25 * p0.y + 0.5 * cy + 0.25 * p1.y + 4).toFixed(1),
+        class: "edge-label",
+      });
+      label.textContent = e.label;
+      svg.appendChild(label);
+      edgeEls.push({ a: e.from, b: e.to, kind: e.kind, label: e.label, path, labelEl: label });
+    });
+  }
+
+  function defaultContext() {
+    $("#contextMain").innerHTML = `<div class="context-kicker">Visão geral</div><h3>Quatro camadas, seis famílias</h3><p class="context-desc">O backoffice recebe pedidos da app e de webhooks, executa 33 funções Edge e persiste estado num único Postgres Supabase. As funções estão agrupadas por domínio, não por pasta. Clique num nó para ver quem lhe chega e de quem depende.</p><div class="chip-row context-members"><span class="chip">33 funções ACTIVE</span><span class="chip">87 tabelas</span><span class="chip">44 RPCs</span><span class="chip">9 fluxos</span></div>`;
+    $("#contextSide").innerHTML = `<div class="context-kicker">Tipos de ligação</div><ul class="mini-legend">
+      <li><i class="k-ind api"></i>API externa</li><li><i class="k-ind" style="border-color:#477494"></i>HTTP / app</li>
+      <li><i class="k-ind webhook"></i>Webhook</li><li><i class="k-ind cron"></i>Cron / job</li>
+      <li><i class="k-ind sql"></i>SQL / RPC</li><li><i class="k-ind storage"></i>Storage</li>
+    </ul><p class="fineprint">Setas indicam o sentido principal. Algumas ligações são bidirecionais (ex.: Stripe ↔ pagamentos, SendGrid ↔ email).</p>`;
+  }
+
+  function renderContext(id) {
+    if (!id) { defaultContext(); return; }
+    const n = MAPN.get(id);
+    if (!n) { defaultContext(); return; }
+    const conn = edgeEls.filter((e) => e.a === id || e.b === id);
+    const main = $("#contextMain");
+    let title = n.label, kicker = ENTRY_GROUP[n.group] || "Nó", desc = n.sub, membersHtml = "";
+    if (n.members) {
+      const famKey = id.slice("cluster-".length);
+      const fam = FAM[famKey];
+      if (fam) { title = fam.label; desc = fam.desc; kicker = "Família de funções · " + n.members.length; }
+      const risky = n.members.map((s) => FN.get(s)).filter((f) => f && ["desativar", "corrigir"].includes(f.verdict)).length;
+      membersHtml = `<div class="chip-row context-members">${n.members.map((s) => { const f = FN.get(s); return `<button type="button" class="chip fam-${esc(f.family)}" data-open-fn="${esc(s)}">${esc(s)}</button>`; }).join("")}</div><p class="fineprint">${risky ? `<b style="color:#9d2a21">${risky} função(ões)</b> desta família precisam de intervenção imediata. ` : ""}Clique numa função para abrir a ficha completa.</p>`;
+    } else if (n.group === "entrada") {
+      desc = n.sub + ". Origem de chamadas externas; o frontend e a configuração real de cron não estão neste repositório.";
+    } else if (n.group === "dados") {
+      desc = n.sub + ". Camada de persistência/identidade usada pelas funções. As tabelas concretas de cada função aparecem na respetiva ficha.";
+    } else {
+      desc = n.sub + ". Serviço externo: as setas mostram quem o chama ou quem recebe os seus eventos.";
+    }
+    main.innerHTML = `<div class="context-kicker">${esc(kicker)}</div><h3>${esc(title)}</h3><p class="context-desc">${esc(desc)}</p>${membersHtml}`;
+
+    const side = $("#contextSide");
+    if (!conn.length) {
+      side.innerHTML = `<div class="context-kicker">Ligações</div><p class="muted">Sem ligações neste mapa.</p>`;
+    } else {
+      side.innerHTML = `<div class="context-kicker">Ligações (${conn.length})</div><ul class="neighbor-list">${conn.map((e) => {
+        const out = e.a === id;
+        const other = out ? e.b : e.a;
+        const on = MAPN.get(other);
+        return `<li><span class="arrow">${out ? "→" : "←"}</span><span class="nlabel">${esc(on ? on.label : other)}</span><span class="elabel">${esc(e.label)}</span></li>`;
+      }).join("")}</ul>`;
+    }
+  }
+
+  function selectMapNode(id) {
+    mapView.selected = id;
+    const neighbors = new Set();
+    if (id) {
+      neighbors.add(id);
+      edgeEls.forEach((e) => { if (e.a === id) neighbors.add(e.b); if (e.b === id) neighbors.add(e.a); });
+    }
+    nodeEls.forEach((el, nid) => {
+      el.classList.toggle("selected", nid === id);
+      el.classList.toggle("dim", !!id && !neighbors.has(nid));
+    });
+    edgeEls.forEach((e) => {
+      const hot = !!id && (e.a === id || e.b === id);
+      e.path.classList.toggle("hot", hot);
+      e.path.classList.toggle("dim", !!id && !hot);
+      e.labelEl.classList.toggle("hot", hot);
+      e.labelEl.classList.toggle("dim", !!id && !hot);
+    });
+    renderContext(id);
+  }
+
+  function applyMapView() {
+    $("#mapWorld").style.transform = `translate(${mapView.tx}px, ${mapView.ty}px) scale(${mapView.k})`;
+    $("#zoomVal").textContent = Math.round(mapView.k * 100) + "%";
+  }
+
+  function fitMap() {
+    const vp = $("#mapViewport");
+    const w = vp.clientWidth, h = vp.clientHeight;
+    if (!w || !h) return;
+    const k = Math.min((w - 22) / 1560, (h - 22) / 1080);
+    mapView.k = Math.max(0.35, k);
+    mapView.tx = (w - 1560 * mapView.k) / 2;
+    mapView.ty = (h - 1080 * mapView.k) / 2;
+    mapView.moved = false;
+    applyMapView();
+  }
+
+  function zoomMap(factor) {
+    const vp = $("#mapViewport");
+    const cx = vp.clientWidth / 2, cy = vp.clientHeight / 2;
+    const wx = (cx - mapView.tx) / mapView.k;
+    const wy = (cy - mapView.ty) / mapView.k;
+    const k = Math.max(0.35, Math.min(2.3, mapView.k * factor));
+    mapView.tx = cx - wx * k;
+    mapView.ty = cy - wy * k;
+    mapView.k = k;
+    mapView.moved = true;
+    applyMapView();
+  }
+
+  function focusCluster(familyKey) {
+    closeDetail();
+    if (state.tab !== "map") {
+      history.replaceState(null, "", "#map");
+      activateTab("map");
+    }
+    requestAnimationFrame(() => {
+      fitMap();
+      selectMapNode("cluster-" + familyKey);
+      const frame = $("#mapFrame");
+      if (frame && frame.scrollIntoView) frame.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  }
+
+  function bindMapInteractions() {
+    $("#mapNodes").addEventListener("click", (ev) => {
+      const el = ev.target.closest("[data-map-node]");
+      if (el) selectMapNode(el.dataset.mapNode);
+    });
+    $("#zoomIn").addEventListener("click", () => zoomMap(1.22));
+    $("#zoomOut").addEventListener("click", () => zoomMap(1 / 1.22));
+    $("#zoomFit").addEventListener("click", () => { selectMapNode(null); fitMap(); });
+    const vp = $("#mapViewport");
+    vp.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      if (ev.target.closest(".map-node")) return;
+      dragState = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, tx: mapView.tx, ty: mapView.ty, moved: false };
+      try { vp.setPointerCapture(ev.pointerId); } catch (_) {}
+      vp.classList.add("dragging");
+    });
+    vp.addEventListener("pointermove", (ev) => {
+      if (!dragState || dragState.id !== ev.pointerId) return;
+      const dx = ev.clientX - dragState.sx, dy = ev.clientY - dragState.sy;
+      if (Math.abs(dx) + Math.abs(dy) > 3) dragState.moved = true;
+      if (!dragState.moved) return;
+      mapView.moved = true;
+      mapView.tx = dragState.tx + dx;
+      mapView.ty = dragState.ty + dy;
+      applyMapView();
+    });
+    const endDrag = (ev) => {
+      if (!dragState || dragState.id !== ev.pointerId) return;
+      const wasMoved = dragState.moved;
+      try { vp.releasePointerCapture(dragState.id); } catch (_) {}
+      dragState = null;
+      vp.classList.remove("dragging");
+      if (!wasMoved && ev.type === "pointerup") selectMapNode(null);
+    };
+    vp.addEventListener("pointerup", endDrag);
+    vp.addEventListener("pointercancel", endDrag);
+    window.addEventListener("resize", () => {
+      if (state.tab === "map" && !mapView.moved) fitMap();
+    });
+  }
+
+  /* ------------------------------------------------------------ flows */
+  function stopPlay() {
+    if (state.playTimer) { clearInterval(state.playTimer); state.playTimer = null; }
+    state.playing = false;
+  }
+
+  function startPlay() {
+    stopPlay();
+    const flow = DATA.flows[state.flowIndex];
+    if (state.stepIndex >= flow.steps.length - 1) state.stepIndex = 0;
+    state.playing = true;
+    renderFlow();
+    state.playTimer = setInterval(() => {
+      const f = DATA.flows[state.flowIndex];
+      if (state.stepIndex >= f.steps.length - 1) { stopPlay(); renderFlow(); return; }
+      state.stepIndex += 1;
+      renderFlow();
+    }, 2800);
+  }
+
+  function renderFlowList() {
+    $("#flowList").innerHTML = DATA.flows.map((f, i) => `<button type="button" class="flow-tab ${i === state.flowIndex ? "active" : ""}" data-flow-index="${i}"><span class="fno">${String(i + 1).padStart(2, "0")}</span><span class="ftitle">${esc(f.title)}<span class="fcount">${f.steps.length} passos · clique para abrir</span></span></button>`).join("");
+  }
+
+  function renderFlow() {
+    const flow = DATA.flows[state.flowIndex];
+    const n = flow.steps.length;
+    const idx = Math.min(state.stepIndex, n - 1);
+    state.stepIndex = idx;
+    const famSet = new Set();
+    flow.steps.forEach((s) => s.functions.forEach((slug) => { const f = FN.get(slug); if (f) famSet.add(f.family); }));
+    const famChips = Array.from(famSet).map((key) => familyChipSpan(key, FAM[key].short)).join("");
+    const stepsHtml = flow.steps.map((s, i) => {
+      const chips = s.functions.map((slug) => { const f = FN.get(slug); return `<button type="button" class="chip fam-${esc(f.family)}" data-open-fn="${esc(slug)}">${esc(slug)}</button>`; }).join("");
+      return `<li class="flow-step ${i === idx ? "active" : ""}" data-step-index="${i}" tabindex="0" aria-current="${i === idx ? "step" : "false"}">
+        <span class="step-num">${String(i + 1).padStart(2, "0")}</span>
+        <div class="step-body">
+          <div class="step-title">${esc(s.title)}</div>
+          <p class="step-text">${esc(s.text)}</p>
+          <div class="chip-row">${chips}</div>
+        </div>
+      </li>`;
+    }).join("");
+    $("#flowPanel").innerHTML = `<div class="flow-head">
+      <div class="chip-row" style="margin-bottom:11px"><span class="chip mono">Fluxo ${state.flowIndex + 1}/${DATA.flows.length}</span>${famChips}</div>
+      <h2 class="flow-title">${esc(flow.title)}</h2>
+      <p>${esc(flow.summary)}</p>
+    </div>
+    <div class="flow-progress-wrap" aria-hidden="true"><div class="flow-progress" style="width:${((idx + 1) / n) * 100}%"></div></div>
+    <ol class="flow-steps">${stepsHtml}</ol>
+    <div class="flow-controls">
+      <button type="button" class="btn" data-flow-action="prev" ${idx === 0 ? "disabled" : ""}>← Anterior</button>
+      <button type="button" class="btn dark" data-flow-action="play">${state.playing ? "Pausar" : "Reproduzir"}</button>
+      <button type="button" class="btn" data-flow-action="next" ${idx >= n - 1 ? "disabled" : ""}>Próximo →</button>
+      <span class="fn-count">Passo ${idx + 1} de ${n} · clique numa etapa para fixar</span>
+    </div>
+    <div class="flow-note">${esc(flow.note)}</div>`;
+  }
+
+  /* ------------------------------------------------------------ decision */
+  function renderDecision() {
+    const groups = DATA.verdictOrder.map((v) => {
+      const items = DATA.functions.filter((f) => f.verdict === v);
+      if (!items.length) return "";
+      const wide = v === "desativar" || v === "manter" ? "wide" : "";
+      const itemHtml = items.map((f) => `<button type="button" class="decision-item" data-open-fn="${esc(f.slug)}">
+        <span class="di-top"><span class="di-name">${esc(f.slug)}</span>${riskPill(f)}${familyChipSpan(f.family, FAM[f.family].short)}</span>
+        <span class="di-text">${esc(clip(f.rationale, 195))}</span>
+      </button>`).join("");
+      return `<article class="card decision-group v-${esc(v)} ${wide}">
+        <h3>${esc(VERD[v].label)} <span class="dc">${items.length} função(ões) · ${esc(VERD[v].short)}</span></h3>
+        <p>${esc(VERD[v].desc)}</p>
+        <div class="decision-items">${itemHtml}</div>
+      </article>`;
+    }).join("");
+    $("#decisionGroups").innerHTML = groups;
+    $("#artifactList").innerHTML = DATA.notDeployed.map((d) => `<div class="artifact"><b>${esc(d.path)}</b><p>${esc(d.facts)}</p><span class="act">→ ${esc(d.action)}</span></div>`).join("");
+  }
+
+  /* ------------------------------------------------------------ init */
+  function bindGlobalEvents() {
+    document.addEventListener("click", (ev) => {
+      const open = ev.target.closest("[data-open-fn]");
+      if (open) { ev.preventDefault(); openDetail(open.dataset.openFn); return; }
+      const tab = ev.target.closest("[data-tab]");
+      if (tab) { goTab(tab.dataset.tab); return; }
+      const goto = ev.target.closest("[data-goto-node]");
+      if (goto) { const id = goto.dataset.gotoNode || ""; focusCluster(id.replace(/^cluster-/, "")); return; }
+      const fam = ev.target.closest("[data-family-filter]");
+      if (fam) { state.family = fam.dataset.familyFilter; renderFamilyFilters(); renderFunctions(); return; }
+      const flow = ev.target.closest("[data-flow-index]");
+      if (flow) { stopPlay(); state.flowIndex = Number(flow.dataset.flowIndex); state.stepIndex = 0; renderFlowList(); renderFlow(); return; }
+      const step = ev.target.closest("[data-step-index]");
+      if (step) { stopPlay(); state.stepIndex = Number(step.dataset.stepIndex); renderFlow(); return; }
+      const action = ev.target.closest("[data-flow-action]");
+      if (action) {
+        const f = DATA.flows[state.flowIndex];
+        if (action.dataset.flowAction === "prev") { stopPlay(); state.stepIndex = Math.max(0, state.stepIndex - 1); renderFlow(); }
+        else if (action.dataset.flowAction === "next") { stopPlay(); state.stepIndex = Math.min(f.steps.length - 1, state.stepIndex + 1); renderFlow(); }
+        else if (action.dataset.flowAction === "play") { if (state.playing) { stopPlay(); renderFlow(); } else startPlay(); }
+      }
+    });
+    $("#drawerClose").addEventListener("click", closeDetail);
+    $("#drawerBackdrop").addEventListener("click", closeDetail);
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        if (state.currentFn) { closeDetail(); return; }
+        if (state.tab === "map" && mapView.selected) { selectMapNode(null); return; }
+        if (state.tab === "flows" && state.playing) { stopPlay(); renderFlow(); return; }
+      }
+      const inField = ev.target && ev.target.matches && ev.target.matches("input, textarea, select");
+      if (inField) return;
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target && ev.target.matches && ev.target.matches("[data-step-index]") && !ev.target.closest("[data-open-fn]")) {
+        stopPlay(); state.stepIndex = Number(ev.target.dataset.stepIndex); renderFlow(); ev.preventDefault(); return;
+      }
+      if (state.tab === "flows" && !state.currentFn && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) {
+        const f = DATA.flows[state.flowIndex];
+        stopPlay();
+        state.stepIndex = Math.max(0, Math.min(f.steps.length - 1, state.stepIndex + (ev.key === "ArrowRight" ? 1 : -1)));
+        renderFlow();
+        ev.preventDefault();
+      }
+    });
+  }
+
+  function init() {
+    renderVerdictOptions();
+    renderFamilyFilters();
+    renderFunctions();
+    renderFlowList();
+    renderFlow();
+    renderDecision();
+    buildMap();
+    renderContext(null);
+    bindMapInteractions();
+    bindGlobalEvents();
+    $("#fnSearch").addEventListener("input", (ev) => { state.query = ev.target.value; renderFunctions(); });
+    $("#verdictFilter").addEventListener("change", (ev) => { state.verdict = ev.target.value; renderFunctions(); });
+    activateTab(location.hash.slice(1) || "map");
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

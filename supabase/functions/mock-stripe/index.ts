@@ -104,6 +104,21 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Kill-switch para a migração de pagamentos: quando global_settings.payment_mode
+    // passa a "stripe_live", os endpoints que criam/confirmam pagamentos simulados
+    // deixam de poder ser chamados. validate-coupon fica acima porque o frontend
+    // atual continua a usá-lo mesmo em modo stripe_live.
+    const { data: paymentSettings, error: paymentSettingsError } = await serviceClient
+      .from("global_settings")
+      .select("payment_mode")
+      .limit(1)
+      .maybeSingle();
+    if (paymentSettingsError) {
+      console.error("[mock-stripe] failed to read payment_mode:", paymentSettingsError.message);
+    } else if (paymentSettings?.payment_mode === "stripe_live") {
+      return json({ error: "Mock payments are disabled while payment_mode is stripe_live" }, 410);
+    }
+
     // === POST /create-payment-intent ===
     if (req.method === "POST" && path === "create-payment-intent") {
       const userId = await getAuthUserId(req, serviceClient);
@@ -129,10 +144,10 @@ Deno.serve(async (req) => {
       if (coupon_code) {
         const result = await validateCoupon(serviceClient, coupon_code);
         if (!result.valid) return json({ error: result.error }, 400);
-        discountPercent = result.discount_percent;
+        discountPercent = result.discount_percent ?? 0;
         couponData = result.coupon;
         influencerId = result.influencer_id;
-        managerId = result.manager_id;
+        managerId = result.manager_id ?? null;
       }
 
       const { originalPrice, discountAmount, finalPrice } = calculatePricing(pkg.price, discountPercent);

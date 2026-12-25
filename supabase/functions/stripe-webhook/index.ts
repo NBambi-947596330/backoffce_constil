@@ -33,20 +33,22 @@ Deno.serve(async (req) => {
     const body = await req.text();
     const stripe = getStripe();
 
-    // Verify webhook signature if secret is configured
     const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
-    let event: Stripe.Event;
+    if (!webhookSecret) {
+      // Fail closed. A missing signing secret must never turn this public
+      // endpoint into an unsigned payment-event processor.
+      console.error("[STRIPE-WEBHOOK] STRIPE_WEBHOOK_SECRET is not configured; refusing event");
+      return json({ error: "Webhook signing secret is not configured" }, 500);
+    }
 
-    if (webhookSecret) {
-      const sig = req.headers.get("stripe-signature");
-      if (!sig) return json({ error: "Missing signature" }, 400);
-      try {
-        event = stripe.webhooks.constructEvent(body, sig, webhookSecret);
-      } catch {
-        return json({ error: "Invalid signature" }, 400);
-      }
-    } else {
-      event = JSON.parse(body) as Stripe.Event;
+    const sig = req.headers.get("stripe-signature");
+    if (!sig) return json({ error: "Missing signature" }, 400);
+
+    let event: Stripe.Event;
+    try {
+      event = stripe.webhooks.constructEvent(body, sig, webhookSecret);
+    } catch {
+      return json({ error: "Invalid signature" }, 400);
     }
 
     console.log(`[STRIPE-WEBHOOK] Event: ${event.type}`);
